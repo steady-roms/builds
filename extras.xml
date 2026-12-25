@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Added to the official source list. The two Samsung vendor projects are missing there; plan.py takes their newest commit
+     that is older than the official build. The other revisions are moved by hand. -->
+<manifest>
+  <remote name="themuppets" fetch="https://github.com/TheMuppets" />
+  <remote name="lineageos4microg" fetch="https://github.com/lineageos4microg" />
+  <remote name="openeuicc" fetch="https://gitea.angry.im/PeterCxy" />
+  <project name="proprietary_vendor_samsung_x1s" path="vendor/samsung/x1s" remote="themuppets" revision="BEFORE-OFFICIAL-BUILD" clone-depth="1" />
+  <project name="proprietary_vendor_samsung_universal9830-common" path="vendor/samsung/universal9830-common" remote="themuppets" revision="BEFORE-OFFICIAL-BUILD" clone-depth="1" />
+  <project name="android_vendor_partner_gms" path="vendor/partner_gms" remote="lineageos4microg" revision="8b49146a50de2c7185b63efb53412c972492d7cf" />
+  <project name="OpenEUICC" path="external/openeuicc" remote="openeuicc" revision="2cbd7a1b3f2482003ace1583b64abf4015283e5a" sync-s="true" />
+  <project name="android_prebuilts_openeuicc-deps" path="external/openeuicc-deps" remote="openeuicc" revision="540216793010cabc49782bd01844cd8dd28a4c7c" />
+</manifest>

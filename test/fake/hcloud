@@ -1,0 +1,23 @@
+#!/bin/bash
+# Stand-in for hcloud. $FAKE/servers: one line "id name label created" per server that would cost money. $FAKE/ever: the same, never deleted.
+# $FAKE/behave: lines "COMMAND N HOW" for the N-th call (or *). HOW: refuse, fail, hang (nothing happens), lost, late (it happens, but
+# the answer is an error or never comes), lie (says ok, does nothing)
+cmd=$1-$2; n=$(( $(cat "$FAKE/n.$cmd" 2> /dev/null || echo 0) + 1 )); echo $n > "$FAKE/n.$cmd"
+how=$(awk -v c="$cmd" -v n="$n" '$1 == c && ($2 == n || $2 == "*") {print $3; exit}' "$FAKE/behave")
+case $how in
+    refuse) echo "hcloud: error during placement (resource_unavailable, 1a2b)" >&2; exit 1 ;;
+    fail) echo "hcloud: internal error (service_error, 1a2b)" >&2; exit 1 ;;
+    hang) exec sleep 60 ;;
+    lie) exit 0 ;;
+esac
+arg() { local want=$1; shift; while [ $# -gt 0 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done; }
+case $cmd in
+    server-create) id=$RANDOM; echo "$id $(arg --name "$@") $(arg --label "$@") $(date -u +%FT%TZ)" | tee -a "$FAKE/servers" >> "$FAKE/ever"; echo "Root password: must-not-be-shown" ;;
+    server-delete) grep -qE "(^| )$3 " "$FAKE/servers" || { echo "hcloud: Server not found: $3" >&2; exit 1; }; sed -i -E "/(^| )$3 /d" "$FAKE/servers" ;;
+    server-ip) grep -q " $3 " "$FAKE/servers" && echo 192.0.2.7 ;;
+    server-list) if [[ $* == *json* ]]; then awk 'BEGIN{printf "["} {split($3, l, "="); printf "%s{\"id\":%s,\"name\":\"%s\",\"labels\":{\"%s\":\"%s\"},\"created\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, l[1], l[2], $4} END{print "]"}' "$FAKE/servers"
+                 else awk '{print $2}' "$FAKE/servers"; fi ;;
+esac
+rc=$?
+case $how in lost) echo "hcloud: Post https://api.hetzner.cloud/v1/servers: connection reset by peer" >&2; exit 1 ;; late) exec sleep 60 ;; esac
+exit $rc

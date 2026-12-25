@@ -1,0 +1,13 @@
+#!/bin/bash
+# Stand-in for the way to the server: the server's home is the folder $FAKE/root. $FAKE/states: what the question for the state answers, line by line
+# ("real": the real command runs, with the programs in $FAKE/bin).
+# $FAKE/ssh-fail: commands that match this pattern never arrive.
+while [[ $1 == -* ]]; do case $1 in -i | -o | -l) shift 2 ;; *) shift ;; esac; done; shift
+[ ! -s "$FAKE/ssh-fail" ] || ! grep -qEf "$FAKE/ssh-fail" <<< "$*" || exit 255
+echo "$*" >> "$FAKE/ssh.log"; cd "$FAKE/root" || exit 255
+case $* in
+    "systemctl is-active"*) l=$(head -1 "$FAKE/states"); [ "$(wc -l < "$FAKE/states")" = 1 ] || sed -i 1d "$FAKE/states"
+        case $l in gone) exit 255 ;; hang) exec sleep 60 ;; real) PATH=$FAKE/bin:$PATH exec bash -c "$*" ;; *) echo "${l#*|}"; echo "${l%|*}" ;; esac ;;
+    systemd-run*) mkdir -p result; echo "the ROM" > result/target_files.zip; (cd result && sha256sum target_files.zip > target_files.sha256); echo 97 > result/hit; touch result/{times.txt,ccache.txt,build-manifest.xml} ;;
+    *) bash -c "$*" ;;
+esac

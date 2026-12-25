@@ -1,0 +1,19 @@
+# The second brake: every hour, delete any build server that is older than it can need. Red (GitHub sends a mail) if there was one.
+name: Sweep
+on:
+  schedule: [{cron: "41 * * * *"}]
+  workflow_dispatch:
+permissions: {actions: read, contents: read}
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    environment: server
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: ./server.sh tool
+      - env: {HCLOUD_TOKEN: "${{ secrets.HCLOUD_TOKEN }}"}
+        run: ./server.sh sweep
+      - name: Is the other schedule alive?
+        env: {REPO: "${{ github.repository }}", GH_TOKEN: "${{ github.token }}"}
+        run: ./home-brake.sh alive

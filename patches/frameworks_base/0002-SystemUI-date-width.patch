@@ -1,0 +1,62 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt
+index 9f8759c..1983e14 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt
+@@ -157,8 +157,11 @@
+                 if (
+                     !isQsExpanded &&
+                         MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST &&
+-                        // if expanding the shade and previous width was zero, update the format
+-                        !(lastWidth == 0 && shadeInteractor.isAnyExpanded.value)
++                        // if expanding the shade and previous width was zero, update the format.
++                        // Not isAnyExpanded: in the legacy shade it stays true while the keyguard
++                        // shows, and the AT_MOST and EXACTLY passes then switch the pattern on
++                        // every frame for a date with no width.
++                        !(lastWidth == 0 && shadeInteractor.anyExpansion.value > 0f)
+                 ) {
+                     // ignore measured width from AT_MOST passes when in QQS (b/289489856)
+                     return
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/statusbar/policy/VariableDateViewControllerTest.kt b/packages/SystemUI/tests/src/com/android/systemui/statusbar/policy/VariableDateViewControllerTest.kt
+index 63de068..36dc214 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/statusbar/policy/VariableDateViewControllerTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/statusbar/policy/VariableDateViewControllerTest.kt
+@@ -213,6 +213,39 @@
+         assertThat(lastText).isEqualTo(longText)
+     }
+ 
++    @Test
++    fun testZeroWidthOnKeyguard_ignoreAtMostMeasureRequests() {
++        // The legacy shade on the keyguard: isAnyExpanded stays true, nothing is being expanded.
++        `when`(shadeInteractor.isAnyExpanded).thenReturn(MutableStateFlow(true))
++        `when`(shadeInteractor.anyExpansion).thenReturn(MutableStateFlow(0f))
++        qsExpansion.value = 0f
++
++        onMeasureListenerCaptor.value.onMeasureAction(0, View.MeasureSpec.EXACTLY)
++        testableLooper.processAllMessages()
++        assertThat(lastText).isEmpty()
++
++        // An AT_MOST pass must not switch the pattern back, or the next EXACTLY pass switches it
++        // again and every frame requests a new layout.
++        onMeasureListenerCaptor.value.onMeasureAction(10000, View.MeasureSpec.AT_MOST)
++        testableLooper.processAllMessages()
++        assertThat(lastText).isEmpty()
++    }
++
++    @Test
++    fun testZeroWidthWhileExpandingShade_acceptAtMostMeasureRequests() {
++        `when`(shadeInteractor.isAnyExpanded).thenReturn(MutableStateFlow(true))
++        `when`(shadeInteractor.anyExpansion).thenReturn(MutableStateFlow(0.5f))
++        qsExpansion.value = 0f
++
++        onMeasureListenerCaptor.value.onMeasureAction(0, View.MeasureSpec.EXACTLY)
++        testableLooper.processAllMessages()
++        assertThat(lastText).isEmpty()
++
++        onMeasureListenerCaptor.value.onMeasureAction(10000, View.MeasureSpec.AT_MOST)
++        testableLooper.processAllMessages()
++        assertThat(lastText).isEqualTo(longText)
++    }
++
+     private fun getTextLength(text: CharSequence): Float {
+         return text.length * CHAR_WIDTH
+     }

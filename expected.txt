@@ -1,0 +1,44 @@
+# Differences between our build and the official one that are fine.   official | ours | differs | any   pattern
+# official: only the official build has it; ours: only we have it; differs: both have it, with other contents.
+# STATE: checked on 25 Dec 2026 against real builds of 18 Dec: an unchanged one, and one with the additions and all patches.
+# Differ in every build: source list, date, compression of the pictures, checksum of the signed recovery, type list of one BPF file
+differs  PRODUCT/etc/build-manifest.xml
+differs  PRODUCT/media/bootanimation.zip
+differs  SYSTEM/etc/apexd/empty_erofs.img
+differs  SYSTEM/etc/bpf/dmabuf/dmabufIter.bpf
+differs  VENDOR/bin/install-recovery.sh
+differs  *NOTICE*.xml.gz
+# patches/frameworks_base
+differs  SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk!classes*.dex
+differs  SYSTEM_EXT/priv-app/SystemUI/oat/*
+# patches/frameworks_opt_telephony: a change in telephony-common changes the precompiled files of ALL apps, so take the # away only while
+# one of these patches is on
+#differs  SYSTEM/framework/telephony-common.jar!classes.dex
+#differs  SYSTEM/etc/boot-image.prof
+#differs  *.odex
+#differs  *.vdex
+#differs  *.art
+#differs  *.oat
+# OpenEUICC, and the feature file for the built-in eSIM
+ours     SYSTEM_EXT/priv-app/OpenEUICC/*
+ours     SYSTEM_EXT/etc/permissions/*openeuicc*
+ours     SYSTEM_EXT/lib64/liblpac-jni.so
+ours     VENDOR/etc/permissions/android.hardware.telephony.euicc.xml
+ours     VENDOR/build.prop!persist.radio.esim.slotswitch
+ours     VENDOR/build.prop!ril.removableEsim*
+ours     VENDOR/build.prop!persist.vendor.recovery_update
+ours     PRODUCT/etc/build.prop!lineage.updater.uri
+ours     RECOVERY/prop.default!persist.radio.esim.slotswitch
+ours     RECOVERY/prop.default!ril.removableEsim*
+ours     RECOVERY/prop.default!persist.vendor.recovery_update
+ours     RECOVERY/prop.default!lineage.updater.uri
+# microG, F-Droid and their permission files (vendor/partner_gms)
+ours     PRODUCT/priv-app/GmsCore/*
+ours     PRODUCT/priv-app/FakeStore/*
+ours     PRODUCT/priv-app/FDroidPrivilegedExtension/*
+ours     PRODUCT/app/FDroid/*
+ours     PRODUCT/app/GsfProxy/*
+ours     PRODUCT/etc/microg.xml
+ours     PRODUCT/etc/*com.android.vending*
+ours     PRODUCT/etc/*com.google.android.gms*
+ours     PRODUCT/etc/*org.fdroid.fdroid*

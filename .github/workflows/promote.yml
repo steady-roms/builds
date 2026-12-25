@@ -1,0 +1,18 @@
+# The one button for people: let a test release go to the phones, or take a bad ROM back.
+name: Release or withdraw
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {required: true, description: "for example x1s-24.0-20261218-r1"}
+      what: {type: choice, options: [release, pull], description: "release: offer it to all phones. pull: take it back"}
+permissions: {contents: write}
+concurrency: {group: list}
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: {GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", TAG: "${{ inputs.tag }}", WHAT: "${{ inputs.what }}"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {ref: "${{ github.event.repository.default_branch }}"}      # the newest list, also when this run is repeated later
+      - run: ./release.sh "$WHAT" "$TAG"

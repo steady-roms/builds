@@ -1,0 +1,88 @@
+# A new official LineageOS build for the phone -> our own complete ROM, compiled from source.
+# check (free) -> build (the only part that costs money) -> delete the server. Then finish.yml signs, compares and publishes.
+name: ROM
+on:
+  schedule: [{cron: "17 */3 * * *"}]
+  workflow_dispatch:
+    inputs:
+      force: {type: boolean, default: false, description: "Build even if this official build was built or tried twice. The monthly limit stays"}
+permissions: {}
+concurrency: {group: rom, cancel-in-progress: false}
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write, issues: write, actions: write}
+    outputs: {go: "${{ steps.patches.outputs.go }}", build: "${{ steps.plan.outputs.build }}", tag: "${{ steps.plan.outputs.tag }}"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: GitHub stops schedules after 60 quiet days, so switch them on again each time
+        run: for w in rom sweep; do gh workflow enable $w.yml -R "$REPO" || true; done
+      - name: Is there something to build?
+        id: plan
+        env: {FORCE: "${{ inputs.force }}"}
+        run: python3 plan.py decide
+      - name: Tell the owner why not
+        if: steps.plan.outputs.ask == 'yes'
+        env: {WHY: "${{ steps.plan.outputs.why }}"}
+        run: ./release.sh ask "No build of ${{ steps.plan.outputs.build }}, $WHY"
+      - name: Try our patches on the exact official revisions
+        id: patches
+        if: steps.plan.outputs.go == 'yes'
+        run: |
+          set +e; python3 plan.py prepare "${{ steps.plan.outputs.build }}" "$RUNNER_TEMP/plan" | tee "$RUNNER_TEMP/out"; code=${PIPESTATUS[0]}; set -e
+          case $code in 0) echo "go=yes" >> "$GITHUB_OUTPUT" ;; 4) ./release.sh ask "No build of ${{ steps.plan.outputs.build }}, a person is needed" "$(cat "$RUNNER_TEMP/out")" ;; *) exit 1 ;; esac
+      - if: steps.patches.outputs.go == 'yes'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with: {name: plan, path: "${{ runner.temp }}/plan", retention-days: 30, include-hidden-files: true}
+
+  build:
+    needs: check
+    if: needs.check.outputs.go == 'yes'
+    runs-on: ubuntu-24.04
+    environment: server
+    timeout-minutes: 355
+    permissions: {contents: write, issues: write, actions: write}
+    env: {BUILD: "${{ needs.check.outputs.build }}", TAG: "${{ needs.check.outputs.tag }}", FORCE: "${{ inputs.force }}"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with: {name: plan, path: "${{ runner.temp }}/job"}
+      - run: ./server.sh tool; sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /      # room for the result and the compiler cache
+      - name: Server, build, result
+        env: {HCLOUD_TOKEN: "${{ secrets.HCLOUD_TOKEN }}"}
+        run: |
+          read -r url age <<< "$(./release.sh cache-find)" || true; echo "CACHE_URL=${url:-}" > "$RUNNER_TEMP/job/cache.env"
+          code=0; ./server.sh up "$BUILD" "$TAG" || code=$?
+          if [ $code = 3 ]; then echo "::notice::no server now, the next check tries again"; exit 0; fi
+          [ $code != 4 ] || exit 1
+          [ $code = 0 ] || { ./release.sh failed "$BUILD" "$RUNNER_TEMP/out"; exit 1; }
+          ./server.sh run "$RUNNER_TEMP/job" "$RUNNER_TEMP/out" || code=$?
+          [ $code != 0 ] || ./server.sh cache "$RUNNER_TEMP/out" "${age:-none}" || true
+          [ $code != 0 ] || touch "$RUNNER_TEMP/built"
+          timeout -k 5 "${DOWN_LIMIT:-900}" ./server.sh down      # the finished ROM must not wait for Hetzner; the next job goes on with deleting
+          [ $code = 0 ] || { ./release.sh failed "$BUILD" "$RUNNER_TEMP/out"; exit 1; }
+      - name: Hand over (also when the server could not be deleted; the next job tries that again)
+        if: ${{ !cancelled() }}
+        run: |
+          [ -f "$RUNNER_TEMP/built" ] || exit 0
+          cat "$RUNNER_TEMP/out/times.txt" "$RUNNER_TEMP/out/ccache.txt"; small=$(mktemp -d)
+          cp "$RUNNER_TEMP"/out/{build-manifest.xml,times.txt,ccache.txt} "$RUNNER_TEMP/job/plan.json" "$small/"; tar -C "$RUNNER_TEMP/job" -czf "$small/plan.tar.gz" .
+          ./release.sh put "$TAG" "$RUNNER_TEMP/out/target_files.zip" "$small"/*; ./release.sh finish "$TAG"
+          [ ! -f "$RUNNER_TEMP/out/cache/SHA256SUMS" ] || ./release.sh cache-put "$RUNNER_TEMP/out/cache" || echo "::warning::compiler cache not saved"
+
+  delete:      # brake: runs also when the job above failed, was stopped or lost its machine
+    needs: [check, build]
+    if: always() && needs.check.outputs.go == 'yes'
+    runs-on: ubuntu-24.04
+    environment: server
+    timeout-minutes: 60
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: ./server.sh tool
+      - env: {HCLOUD_TOKEN: "${{ secrets.HCLOUD_TOKEN }}"}
+        run: ./server.sh down

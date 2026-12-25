@@ -1,0 +1,46 @@
+# A question, not a part of the pipeline: can a free machine of Blacksmith compile the whole ROM, and in how many minutes?
+# Needs a GitHub organisation with Blacksmith's app, and there a spend limit of 0 USD with "Block new work". The app may change files and workflows
+# of every repository it is installed on: only ever install it on a SEPARATE public copy without secrets, never on the repository with the keys.
+# Start it by hand twice: first with the oldest official build, then with the newest one and the run number of the first try. The second one
+# shows what a normal week costs. This machine gets no key and may write nothing, and nothing it makes ever reaches a phone.
+name: Try a free machine
+on:
+  workflow_dispatch:
+    inputs:
+      build: {required: true, description: "official build, for example 20261211 (LineageOS keeps only the last few)"}
+      cache_run: {default: "", description: "second try: number of the first run, from its address"}
+      machine: {default: "blacksmith-16vcpu-ubuntu-2404;scheduling=flex", description: "may wait up to 24 hours, but uses fewer of the free minutes"}
+permissions: {}
+concurrency: {group: try, cancel-in-progress: false}
+jobs:
+  try:
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 375
+    permissions: {contents: read, actions: read}
+    env: {BUILD: "${{ inputs.build }}", R: /try}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - if: inputs.cache_run != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with: {name: try-cache, path: "${{ runner.temp }}/cache", run-id: "${{ inputs.cache_run }}", github-token: "${{ github.token }}"}
+      - name: Prepare
+        env: {GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}"}
+        run: |
+          nproc; free -g; df -h /; sudo mkdir -p "$R/job"; sudo chown "$USER" "$R" "$R/job"
+          ONLY_PATCHES=1 python3 plan.py prepare "$BUILD" "$R/job"; cp build.sh config.sh "$R/job/"
+          url=''; [ ! -f "$RUNNER_TEMP/cache/SHA256SUMS" ] || url=file://$RUNNER_TEMP/cache; echo "CACHE_URL=$url" > "$R/job/cache.env"
+      - name: Build
+        run: |
+          sudo fallocate -l 48G /swap-try && sudo chmod 600 /swap-try && sudo mkswap /swap-try && sudo swapon /swap-try
+          ( while sleep 10; do free -m | awk '/^Mem/{u=$3} /^Swap/{print u, $3}'; done > "$RUNNER_TEMP/memory.txt" ) & watch=$!
+          code=0; sudo bash "$R/job/build.sh" || code=$?; kill "$watch"
+          { echo "Machine: $(nproc) cores, $(free -g | awk '/^Mem/{print $2}') GB. Compiler cache: $(sudo cat "$R/result/hit" 2> /dev/null || echo none) % found. Most memory and swap in use, in MB: $(awk '$1+$2 > m {m=$1+$2; l=$1" + "$2} END{print l}' "$RUNNER_TEMP/memory.txt")"
+            echo '```'; sudo cat "$R/result/times.txt" "$R/state"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          sudo tail -n 60 "$R/run.log"; exit $code
+      - name: Pack the compiler cache for the second try
+        if: inputs.cache_run == ''
+        run: mkdir -p "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new" && sudo tar -C "$R" -cf - ccache | split -b 1900M -d - ccache.tar. && sha256sum ccache.tar.* > SHA256SUMS
+      - if: inputs.cache_run == ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with: {name: try-cache, path: "${{ runner.temp }}/new", retention-days: 5, compression-level: 0}

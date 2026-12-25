@@ -1,0 +1,4 @@
+# state  project path               file                                                      Gerrit change  if it does not fit
+# state: on or off.  Gerrit change: number at review.lineageos.org, or -.  If it does not fit: stop (no build, a person looks) or drop
+on   frameworks/base            frameworks_base/0001-SystemUI-header-cutout-guides.patch       515470  stop
+on   frameworks/base            frameworks_base/0002-SystemUI-date-width.patch                 515471  stop

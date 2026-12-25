@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Stand-in for gh: keeps tags, releases and issues in the folder $FAKE/gh. $FAKE/gh-down: GitHub does not answer; with a pattern in it, only
+commands that match fail. $FAKE/gh-uploads: so many uploads still work."""
+import hashlib, json, os, re, shutil, subprocess, sys, time
+F = os.environ['FAKE'] + '/gh/'; a = sys.argv[1:]; DB = F + 'db.json'; os.makedirs(F, exist_ok=True)
+down, left = os.environ['FAKE'] + '/gh-down', os.environ['FAKE'] + '/gh-uploads'
+if os.path.exists(down) and re.search(open(down).read().strip(), ' '.join(a)): sys.exit('gh: HTTP 503')
+once = os.environ['FAKE'] + '/gh-once'        # the first command that matches fails, the next one works
+if os.path.exists(once) and re.search(open(once).read().strip(), ' '.join(a)): os.unlink(once); sys.exit('gh: HTTP 502')
+if a[:2] == ['release', 'upload'] and os.path.exists(left):
+    n = int(open(left).read()); open(left, 'w').write(str(n - 1))
+    if n <= 0: sys.exit('gh: HTTP 502')
+db = json.load(open(DB)) if os.path.exists(DB) else {'refs': [], 'releases': [], 'issues': [], 'log': []}
+opt = lambda *n: next((a[i + 1] for i in range(len(a) - 1) if a[i] in n), None)
+def show(x):
+    if opt('--jq'): r = subprocess.run(['jq', '-r', opt('--jq')], input=json.dumps(x), text=True, capture_output=True); sys.stderr.write(r.stderr); print(r.stdout, end=''); sys.exit(r.returncode)
+    print(json.dumps(x))
+def plain():
+    out = []; i = 2
+    while i < len(a):
+        if a[i] in ('-R', '--title', '--notes', '--notes-file', '--target', '--jq', '--json', '-p', '-D', '--limit'): i += 2; continue
+        if not a[i].startswith('-'): out.append(a[i])
+        i += 1
+    return out
+db['log'].append(' '.join(x[:60] for x in a)); find = lambda t: next((r for r in db['releases'] if r['tag_name'] == t), None)
+if a[0] == 'api':
+    path = next(x for x in a[1:] if x.startswith('repos/')).split('/', 3)[3]; ref = next((x[4:] for x in a if x.startswith('ref=')), None)
+    if ref: db['refs'].append(ref)
+    elif 'DELETE' in a: db['refs'].remove('refs/tags/' + path.split('refs/tags/')[1])
+    elif 'matching-refs/' in path: show([{'ref': r} for r in db['refs'] if r.startswith('refs/' + path.split('matching-refs/')[1])])
+    elif path.startswith('releases'): show(db['releases'])
+elif a[0] == 'issue':
+    if a[1] == 'list': show([{'title': t} for t in db['issues']])
+    else: db['issues'].append(opt('--title'))
+elif a[0] == 'workflow': db.setdefault('workflows', []).append(' '.join(x for x in a[2:] if x != '-R'))
+elif a[1] == 'list': show([{'tagName': r['tag_name']} for r in db['releases']])
+else:
+    p = plain(); r = find(p[0]); d = F + p[0].replace('/', '_') + '/'
+    if a[1] == 'create': os.makedirs(d); r = {'tag_name': p[0], 'draft': '--draft' in a, 'prerelease': '--prerelease' in a, 'published_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'assets': []}; db['releases'].append(r)
+    elif not r: sys.exit('release not found')
+    elif a[1] == 'upload':
+        for f in p[1:]:
+            n = os.path.basename(f); shutil.copy(f, d + n); r['assets'] = [x for x in r['assets'] if x['name'] != n] + [{'name': n, 'digest': 'sha256:' + hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'created_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}]
+    elif a[1] == 'view': show(r)
+    elif a[1] == 'download':
+        want = [a[i + 1].replace('*', '') for i in range(len(a)) if a[i] == '-p']; os.makedirs(opt('-D'), exist_ok=True)
+        for x in r['assets']:
+            if any(x['name'].startswith(w) for w in want): shutil.copy(d + x['name'], opt('-D'))
+    elif a[1] == 'delete-asset': r['assets'] = [x for x in r['assets'] if x['name'] != p[1]]; os.unlink(d + p[1])
+    elif a[1] == 'delete': db['releases'].remove(r); shutil.rmtree(d)
+    elif a[1] == 'edit':
+        for x in a:
+            if x == '--prerelease' or x.startswith(('--prerelease=', '--draft=')): r[x[2:].split('=')[0]] = not x.endswith('=false')
+        if opt('--notes-file'): shutil.copy(opt('--notes-file'), d + 'NOTES')
+json.dump(db, open(DB, 'w'))
