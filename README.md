@@ -29,7 +29,7 @@ The phone looks for a new release once a week (Settings, System, System updates)
 
 ## How it works
 
-`rom.yml` runs every 3 hours on GitHub's free machines:
+`rom.yml` runs every 3 hours on GitHub's free machines. In its first day GitHub's own clock did not start it once, so `home-brake.sh` on a home PC starts it when that clock is silent:
 
 1. **check**: is there an official build without a release of ours? Then every patch is tried on the exact official revisions, and it looks whether the microG apps, the source of our additions and the signing tools are where they should be. If something does not fit, no server is started and an issue is opened.
 2. **build**: one rented Hetzner server compiles everything from source, always with an empty output folder. Only the cache of the compiler and the linker comes from an earlier build, out of a release here. The server has no password, token or key of ours.
@@ -78,7 +78,7 @@ Measured on 26 December 2026, the first real run through GitHub, with a fresh ca
 3. At Hetzner, create a project only for this. Make a "Read & Write" token and store it as secret `HCLOUD_TOKEN` in the environment `server`. Set a usage mail.
 4. Run `./make-keys.sh NEW_FOLDER` on your own PC and follow what it prints. Without the spare key it makes, no build starts.
 5. Upload the signing tools once: `gh release create tools-1 otatools.zip --prerelease --notes "Signing tools"`. The file comes from an earlier build of your own (`m otatools-package` in a LineageOS source tree makes it, somewhere below `out/`), never from the rented server of the ROM that it signs. Its SHA-256 must be the one in `config.sh`. The check compares both before a server is paid for.
-6. On a home PC, make a hcloud context named `rom` for the project of step 3. Run `REPO=owner/name ./home-brake.sh test`: a notice has to appear on the screen. Then add this line with `crontab -e`: `7 * * * * REPO=owner/name /full/path/home-brake.sh`. An hour later, `tail ~/.local/state/rom-home-brake.log` must show a new line that ends with `OK`. If the PC is off, this brake is off.
+6. On a home PC, make a hcloud context named `rom` for the project of step 3. Run `REPO=owner/name ./home-brake.sh test`: a notice has to appear on the screen. It also starts the check at GitHub when the clock there is silent; for that `gh` has to be logged in. Then add this line with `crontab -e`: `7 * * * * REPO=owner/name /full/path/home-brake.sh`. An hour later, `tail ~/.local/state/rom-home-brake.log` must show a new line that ends with `OK`. If the PC is off, this brake is off.
 7. `test/one-server.sh` creates the cheapest server, logs in and deletes it, for about one cent. Then start "ROM" by hand. Test the first ROM on a phone.
 8. Look through its `differences.txt` and add what is right to `expected.txt`. Only then set `AUTO_RELEASE=yes` in `config.sh`: from then on a ROM with nothing new from you and only expected differences goes out by itself after the waiting days, marked as not tested.
 

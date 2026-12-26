@@ -372,12 +372,13 @@ t_foreign() { key_world; cp "$FAKE/old.zip" "$FAKE/new.zip"; ! sign; }
 brake "a recovery that trusts Android's public test key, or not ours, is never signed off" t_foreign sign.sh '/trusts the wrong keys/d'
 
 echo "== the home PC (stand-ins for hcloud, the notice and GitHub's answer; the environment is that of cron)"
-home() {  # $1: age of GitHub's last look in hours, or "none" (no answer), or "never/AGE" (only started by hand, workflow made so long ago); the rest: more of the environment
+home() {  # ANY: hours since anybody started the workflow; $1: age of GitHub's last look in hours, or "none" (no answer), or "never/AGE" (only started by hand, workflow made so long ago); the rest: more of the environment
     local b=$FAKE/home/bin; mkdir -p "$b"; cp "$C/test/fake/hcloud" "$b/"; printf '#!/bin/bash\necho "$DBUS_SESSION_BUS_ADDRESS $*" >> %s/notices\n' "$FAKE" > "$b/notify-send"
+    printf '#!/bin/bash\necho "$*" >> %s/started; [ ! -e %s/gh-fails ]\n' "$FAKE" "$FAKE" > "$b/gh"
     cat > "$b/curl" <<P
 #!/bin/bash
 echo "\$*" >> $FAKE/asked; [ "$1" != none ] || exit 22; run="{\\"created_at\\": \\"\$(date -u -d "-${1#*/} hours" +%FT%TZ)\\"}"
-case \$* in *issues*creator=github-actions*) cat $FAKE/open 2> /dev/null || echo '[]' ;; *event=schedule*) case $1 in never*) echo '{"workflow_runs": []}' ;; *) echo "{\\"workflow_runs\\": [\$run]}" ;; esac ;; *runs*) echo '{"workflow_runs": [{"created_at": "2099-01-01T00:00:00Z"}]}' ;; *) echo "\$run" ;; esac
+case \$* in *issues*creator=github-actions*) cat $FAKE/open 2> /dev/null || echo '[]' ;; *event=schedule*) case $1 in never*) echo '{"workflow_runs": []}' ;; *) echo "{\\"workflow_runs\\": [\$run]}" ;; esac ;; *runs*) echo "{\\"workflow_runs\\": [{\\"created_at\\": \\"\$(date -u -d "-${ANY:-4} hours" +%FT%TZ)\\"}]}" ;; *) echo "\$run" ;; esac
 P
     chmod +x "$b"/*
     ( cd /; env -i HOME="$FAKE/home" LOGNAME=x SHELL=/bin/sh PATH=/usr/bin:/bin FAKE="$FAKE" HC_TIMEOUT=5 PAUSE=0 STATE_DIR="$FAKE/st" REPO=$REPO "${@:2}" "$C/home-brake.sh" ${ONLY:-} ); }
@@ -387,9 +388,10 @@ brake "cron on a home PC: hcloud is found, the old server is deleted, the notice
 brake "without the address of the desktop the notice would be lost" t_home home-brake.sh '/^export DBUS/d'
 t_blind_home() { fresh; echo "server-list * fail" > "$FAKE/behave"; ! home 1 && grep -q "list cannot be read" "$FAKE/notices"; }
 ( t_blind_home ) > "$T/log" 2>&1; say $? "the list cannot be read three times: a notice"
-t_quiet() { fresh; ! home 60 && grep -q "has not looked" "$FAKE/notices" && ! home none && tail -1 "$FAKE/notices" | grep -q "does not say"; }
-t_clock() { fresh; home never/20 && [ ! -e "$FAKE/notices" ] && ! home never/60 && grep -q "has not looked" "$FAKE/notices"; }
-brake "GitHub's clock does not start the workflow, only a person did: a notice, but not on the first day" t_clock home-brake.sh 's/event=schedule&//'
+t_quiet() { fresh; touch "$FAKE/gh-fails"; ! home 60 && grep -q "has not looked" "$FAKE/notices" && ! home none && tail -1 "$FAKE/notices" | grep -q "does not say"; }
+t_clock() { fresh; home 1 && home never/5 && ANY=1 home never/60 && [ ! -e "$FAKE/started" ] && home never/60 && [ "$(cat "$FAKE/started")" = "workflow run rom.yml -R $REPO" ] && home 60 && [ "$(wc -l < "$FAKE/started")" = 2 ] && [ ! -e "$FAKE/notices" ]; }
+( fresh; touch "$FAKE/gh-fails"; home never/20 && [ ! -e "$FAKE/notices" ] && ! home never/60 && grep -q "has not looked" "$FAKE/notices" ) > "$T/log" 2>&1; say $? "nor can this PC start it: a notice, but not on the first day"
+brake "GitHub's clock does not start the workflow: the home PC does, but only if nobody looked for three hours" t_clock home-brake.sh 's/event=schedule&//'
 t_open() { fresh; echo '[{"title": "Test release x waits"}, {"title": "No build of y"}]' > "$FAKE/open"; home 1; home 1; [ "$(grep -c "Test release x waits; No build of y" "$FAKE/notices")" = 1 ] || return 1; echo 2026-01-01 > "$FAKE/home/.local/state/rom-home-brake.log.shown"; home 1; [ "$(wc -l < "$FAKE/notices")" = 2 ]; }
 brake "what waits for a person at GitHub is shown at home, once a day" t_open home-brake.sh '/^    note "waits for a person/d'
 ( t_quiet ) > "$T/log" 2>&1; say $? "GitHub has not looked for two days, or does not answer: two different notices"
