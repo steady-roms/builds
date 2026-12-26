@@ -1,5 +1,20 @@
 [
  {
+  "datetime": 1798305306,
+  "type": "unofficial",
+  "version": "24.0",
+  "files": [
+   {
+    "filename": "lineage-24.0-20261225-UNOFFICIAL-x1s-r2.zip",
+    "os_patch_level": "2026-12-01",
+    "os_sdk_level": 37,
+    "sha256": "78b5a8032441dcf2a2cec211109c1920877567a7748575af8549372719c76757",
+    "size": 1469332788,
+    "url": "https://github.com/steady-roms/builds/releases/download/x1s-24.0-20261225-r2/lineage-24.0-20261225-UNOFFICIAL-x1s-r2.zip"
+   }
+  ]
+ },
+ {
   "datetime": 1798288021,
   "type": "unofficial",
   "version": "24.0",

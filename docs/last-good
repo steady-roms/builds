@@ -1,6 +1,14 @@
 LineageOS 24.0
 product.mk 6e968ed37e54daf2
-extras.xml 4f691982ef85b4e8
+extras.xml 12f7e9a615d272de
 signing 0f8dc44b7cc6290c
-frameworks_base/0001-SystemUI-header-cutout-guides.patch b73d08ad32bad3a0 applies
-frameworks_base/0002-SystemUI-date-width.patch a7f0e4462a77641a applies
+device_samsung_universal9830-common/0001-CarrierSettingsOverlayCommon-Allow-the-CS-redial-on-LTE.patch 9d94a57ee1ca3c19 applies
+device_samsung_universal9830-common/0001-libsec-ril-shim-cell-broadcast-page.patch 973eaf470f384388 applies
+frameworks_base/0001-SystemUI-header-cutout-guides.patch 6a191add137213d8 applies
+frameworks_base/0002-SystemUI-date-width.patch de6b8806621efe53 applies
+frameworks_opt_telephony/0001-imsphone-Keep-the-emergency-mark-in-the-CS-redial.patch 0eb6dc16f1ccbbed applies
+frameworks_opt_telephony/0002-imsphone-Do-not-redial-the-wrong-call-on-CS.patch 8c576f416e6b1315 applies
+frameworks_opt_telephony/0003-imsphone-Redial-on-CS-after-onCallInitiating.patch dd6304e7543684f6 applies
+packages_apps_Updater/0001-Updater-Keep-the-service-started-while-downloading.patch d1d475af4cc68ad5 applies
+packages_apps_Updater/0002-Updater-Announce-the-first-new-build-after-an-update.patch 8ffbefe2503b05e5 applies
+packages_apps_Updater/0003-Updater-Make-a-sound-for-new-updates.patch a5680f4b67d52285 applies
