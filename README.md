@@ -1,3 +1,5 @@
+<img src=".github/logo.svg" width="96" alt="Steady ROMs logo: a tilted phone, the liquid in it stays level">
+
 # Unofficial LineageOS for the Galaxy S20 5G (x1s, SM-G981B)
 
 A complete ROM, compiled from source for every new official LineageOS build, with a few fixes that are not in LineageOS yet. As in other LineageOS builds, Samsung's driver files are finished files, and so are the five microG and F-Droid apps, which come from their projects. Fixes with a number in `patches.txt` are also proposed to LineageOS. When one is accepted there, it disappears here by itself.

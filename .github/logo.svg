@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Steady ROMs">
+<rect width="512" height="512" rx="104" fill="#D3F04E"/>
+<defs><clipPath id="in"><rect x="171" y="88" width="170" height="336" rx="33" transform="rotate(24 256 256)"/></clipPath></defs>
+<g clip-path="url(#in)"><rect y="267" width="512" height="512" fill="#10261F"/></g>
+<g transform="rotate(24 256 256)"><rect x="150" y="67" width="212" height="378" rx="50" fill="none" stroke="#10261F" stroke-width="24"/><circle cx="256" cy="121" r="16" fill="#10261F"/></g>
+</svg>
