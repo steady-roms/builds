@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for gh: keeps tags, releases and issues in the folder $FAKE/gh. $FAKE/gh-down: GitHub does not answer; with a pattern in it, only
 commands that match fail. $FAKE/gh-uploads: so many uploads still work."""
-import hashlib, json, os, re, shutil, subprocess, sys, time
+import hashlib, json, os, re, shutil, subprocess, sys, time, zlib
 F = os.environ['FAKE'] + '/gh/'; a = sys.argv[1:]; DB = F + 'db.json'; os.makedirs(F, exist_ok=True)
 down, left = os.environ['FAKE'] + '/gh-down', os.environ['FAKE'] + '/gh-uploads'
 if os.path.exists(down) and re.search(open(down).read().strip(), ' '.join(a)): sys.exit('gh: HTTP 503')
@@ -30,7 +30,8 @@ if a[0] == 'api':
     elif 'matching-refs/' in path: show([{'ref': r} for r in db['refs'] if r.startswith('refs/' + path.split('matching-refs/')[1])])
     elif path.startswith('releases'): show(db['releases'])
 elif a[0] == 'issue':
-    if a[1] == 'list': show([{'title': t} for t in db['issues']])
+    if a[1] == 'list': show([{'title': t, 'number': zlib.crc32(t.encode()), 'author': {'is_bot': True}} for t in db['issues']])
+    elif a[1] == 'close': db['issues'] = [t for t in db['issues'] if str(zlib.crc32(t.encode())) != a[-1]]
     else: db['issues'].append(opt('--title'))
 elif a[0] == 'workflow': db.setdefault('workflows', []).append(' '.join(x for x in a[2:] if x != '-R'))
 elif a[1] == 'list': show([{'tagName': r['tag_name']} for r in db['releases']])

@@ -1,20 +1,31 @@
 # Unofficial LineageOS for the Galaxy S20 5G (x1s, SM-G981B)
 
-A complete ROM, compiled from source for every new official LineageOS build, with a few fixes that are not in LineageOS yet. As in other LineageOS builds, Samsung's driver files are finished files, and so are the five microG and F-Droid apps, which come from their projects. The same fixes are sent to LineageOS. When one is accepted there, it disappears here by itself.
+A complete ROM, compiled from source for every new official LineageOS build, with a few fixes that are not in LineageOS yet. As in other LineageOS builds, Samsung's driver files are finished files, and so are the five microG and F-Droid apps, which come from their projects. Fixes with a number in `patches.txt` are also proposed to LineageOS. When one is accepted there, it disappears here by itself.
 
 **Not made or supported by LineageOS.** Do not report problems with this ROM to them.
 **Emergency calls were never tested and cannot be tested by us. We cannot say whether they work. Do not rely on this phone alone.**
 
-What differs from the official build: the patches in `patches.txt` marked `on`, microG and OpenEUICC (eSIM manager) as system apps, and the Updater app asks our list. Everything else is the official source, at exactly the revisions of the official build.
+What differs from the official build: the patches in `patches.txt` marked `on` (each release lists the ones it contains), microG, F-Droid and OpenEUICC (eSIM manager) as system apps, and the Updater app asks our list. Add-ons such as Google apps are not carried over by our updates, unlike with the official build. Everything else is the official source, at exactly the revisions of the official build.
 
 ## Install
 
-1. Back up everything. Whether data survives the change from the official build to this one was not tested, so expect a wipe.
-2. Download the ZIP of the newest release that is not marked "Pre-release", and check it with `SHA256SUMS`.
-3. Start the recovery, choose "Apply update", "Apply from ADB", and run `adb sideload FILE.zip`. The official recovery says that the signature is unknown, because our key is not theirs. That is expected the first time.
-4. In Settings, System, Updater, leave "Update recovery" on. The app then offers each new release. It looks once a week.
+**Plan to lose everything on the phone, also when you go back.** This ROM is signed with our keys, not with LineageOS's. We have not tried to keep apps and data across that change, so these steps erase the phone. Later updates from us keep your data.
 
-**Back to official:** sideload the official ZIP the same way. Expect a wipe here too.
+We put our first ROM on the phone with a script, not with these steps. The steps follow LineageOS's guide and the source of its recovery. The only step seen on a phone is the update from one of our ROMs to the next. That was one model, the SM-G981B. The installer also accepts the SM-G980F; we have not tried that.
+
+1. Save everything you need, also photos and files.
+2. From the [newest release](https://github.com/steady-roms/builds/releases/latest) take the ZIP, `recovery.img` and `SHA256SUMS`, and compare the checksums.
+3. **Coming from Samsung's firmware:** follow [LineageOS's guide for this phone](https://wiki.lineageos.org/devices/x1s/install/) up to the end of "Installing Lineage Recovery", but use our `recovery.img`. The guide says which Samsung firmware must be on the phone first and how to unlock the bootloader. **Coming from official LineageOS:** skip this step.
+4. Start the recovery: with the cable to the PC plugged in, restart and at once hold Volume up and Power. Choose "Factory reset", "Format data/factory reset", "Format data".
+5. Go back, choose "Apply update", "Apply from ADB", and run `adb -d sideload FILE.zip` on the PC. LineageOS's recovery says "Signature verification failed", because our key is not theirs: choose "Yes". Ours does not ask. Then "Reboot system now".
+6. In the setup leave "Update Lineage Recovery" switched on. Without our recovery, later updates are refused.
+7. For push messages open microG Settings and switch on "Google device registration" and "Cloud Messaging".
+
+The phone looks for a new release once a week (Settings, System, System updates). If a download stops, tap "Resume".
+
+**Back to official LineageOS:** follow LineageOS's guide with their files, including "Format data". Our recovery knows their key. We have not tried it from this ROM. **Back to Samsung's firmware:** not tried. The recovery refuses a ZIP whose security patch level is older than the one on the phone.
+
+**Problems:** open an issue here, not at LineageOS. Nobody promises how long these builds continue. If they stop, the phone gets no more updates, and the way back to official is the one above.
 
 ## How it works
 
@@ -26,12 +37,12 @@ What differs from the official build: the patches in `patches.txt` marked `on`, 
 
 The result now waits in a draft release, and `finish.yml` starts. It costs nothing:
 
-4. **sign** and **compare**: signing with fixed tools and without network. The files are compared one by one with the official build. Everything unexpected is listed in `differences.txt`. On 25 December 2026 an unchanged build was the same as the official one in all but five of about 109,700 entries, and those five are explained in `expected.txt`. A build with our patches and apps had nothing unexpected among 115,826 entries. Of the kernel only the source version, the compiler and all settings are compared, because its code holds dates and addresses. So a stranger's change would show up nearly everywhere, but not in the kernel's code and not in the few files that our own patches and apps change.
-5. **publish**: as a test release. It reaches phones only after somebody starts "Release or withdraw".
+4. **sign** and **compare**: signing with fixed tools and without network. The files are compared one by one with the official build. Everything unexpected is listed in `differences.txt`. On 25 December 2026 an unchanged build was the same as the official one in all but five of about 109,700 entries, and those five are explained in `expected.txt`. A build with our patches and apps had nothing unexpected among 115,826 entries. Of the kernel only the source version, the compiler and all settings are compared, because its code holds dates and addresses. So a stranger's change would show up nearly everywhere, but not in the kernel's code and not in the few files that our own patches and apps change. The call patches change the framework, and with it the precompiled form of every app (`.odex`, `.vdex`, `.art`, `.oat`). While they are on, a change in those files would not be noticed either; the normal code of the same apps (DEX) is still compared.
+5. **publish**: as a test release, which phones do not see. With `AUTO_RELEASE=yes` in `config.sh` it goes to the phones by itself after `WAIT_DAYS` days, but only if nothing in it is new from us, every difference was expected, LineageOS still offers its own build, and nobody withdrew it. In every other case it waits until a person starts "Release or withdraw", and an issue says why.
 
 A build without the cache works too, it only takes longer.
 
-**State (25 December 2026): `build.sh` has built the whole ROM on a rented server, and signing (with throw-away keys) and comparing worked. The way through GitHub was only tested with stand-ins, and no ROM of ours has been installed or published yet.** Nobody has started an APEX module with our key on a phone yet, either. So the first ROM is a test in every respect.
+**State (26 December 2026):** `x1s-24.0-20261225-r1` is the first build that went the whole way through GitHub. It is installed on one SM-G981B. The phone's own Updater found it, and our recovery installed it over an earlier build of ours in under two minutes. The download stopped twice on the way; "Resume" continued it. After three restarts our script passed 38 checks, none failed, one could not be read (whether the recovery was renewed; the phone's log showed that afterwards). Started over USB, nobody listened or looked at the pictures: one outgoing call each over LTE and Wi-Fi, a photo with each lens, a video. Not tried with this build: an incoming call, texts, the fingerprint reader, installing by the steps above, going back. Emergency calls were never tested. We cannot say whether they work. One phone and one day say little about daily use.
 
 ## What limits the cost
 
@@ -69,7 +80,7 @@ Measured on 26 December 2026, the first real run through GitHub, with a fresh ca
 5. Upload the signing tools once: `gh release create tools-1 otatools.zip --prerelease --notes "Signing tools"`. The file comes from an earlier build of your own (`m otatools-package` in a LineageOS source tree makes it, somewhere below `out/`), never from the rented server of the ROM that it signs. Its SHA-256 must be the one in `config.sh`. The check compares both before a server is paid for.
 6. On a home PC, make a hcloud context named `rom` for the project of step 3. Run `REPO=owner/name ./home-brake.sh test`: a notice has to appear on the screen. Then add this line with `crontab -e`: `7 * * * * REPO=owner/name /full/path/home-brake.sh`. An hour later, `tail ~/.local/state/rom-home-brake.log` must show a new line that ends with `OK`. If the PC is off, this brake is off.
 7. `test/one-server.sh` creates the cheapest server, logs in and deletes it, for about one cent. Then start "ROM" by hand. Test the first ROM on a phone.
-8. Look through its `differences.txt` and add what is right to `expected.txt`. Only then set `AUTO_RELEASE=yes` in `config.sh`: from then on a ROM with unchanged patches and only expected differences goes out by itself, marked as not tested.
+8. Look through its `differences.txt` and add what is right to `expected.txt`. Only then set `AUTO_RELEASE=yes` in `config.sh`: from then on a ROM with nothing new from you and only expected differences goes out by itself after the waiting days, marked as not tested.
 
 ## Every day
 
@@ -85,4 +96,6 @@ Measured on 26 December 2026, the first real run through GitHub, with a fresh ca
 
 ## Sources and licences
 
-Each release contains the exact source list (`build-manifest.xml`) and everything of ours (`plan.tar.gz`). The Linux kernel is GPL-2.0, OpenEUICC GPL-3.0, microG Apache-2.0. The Samsung driver files come from [TheMuppets](https://github.com/TheMuppets), as in other LineageOS builds.
+Each release contains the exact source list (`build-manifest.xml`: every line has a project and its commit) and our own patches, scripts and settings (`plan.tar.gz`). `LineageOS/...` projects are at https://github.com/, `platform/...` projects at https://android.googlesource.com/. The Linux kernel is GPL-2.0, OpenEUICC and F-Droid are GPL-3.0, microG and the F-Droid extension Apache-2.0. The ROM contains more GPL programs, for example bash, nano, htop, iptables and e2fsprogs; their source is at the same two addresses, at the commit named in the list.
+
+The driver files belong to Samsung and its suppliers and are not open source. They come from [TheMuppets](https://github.com/TheMuppets), where LineageOS for microG gets them too. LineageOS is a name of the LineageOS project; this is an unofficial build and not connected with it.

@@ -11,14 +11,20 @@ differs  *NOTICE*.xml.gz
 # patches/frameworks_base
 differs  SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk!classes*.dex
 differs  SYSTEM_EXT/priv-app/SystemUI/oat/*
-# patches/frameworks_opt_telephony: a change in telephony-common changes the precompiled files of ALL apps, so take the # away only while
-# one of these patches is on
-#differs  SYSTEM/framework/telephony-common.jar!classes.dex
-#differs  SYSTEM/etc/boot-image.prof
-#differs  *.odex
-#differs  *.vdex
-#differs  *.art
-#differs  *.oat
+# patches/frameworks_opt_telephony: a change in telephony-common changes the precompiled files of ALL apps. If these patches are off, put a # before
+# these six lines
+differs  SYSTEM/framework/telephony-common.jar!classes.dex
+differs  SYSTEM/etc/boot-image.prof
+differs  *.odex
+differs  *.vdex
+differs  *.art
+differs  *.oat
+# patches/device_samsung_universal9830-common
+differs  PRODUCT/overlay/CarrierSettingsOverlayCommon.apk!res/xml/carrier_config_override.xml
+differs  VENDOR/lib64/libsec-ril.so
+# patches/packages_apps_Updater
+differs  SYSTEM_EXT/priv-app/Updater/Updater.apk!classes*.dex
+differs  SYSTEM_EXT/priv-app/Updater/oat/*
 # OpenEUICC, and the feature file for the built-in eSIM
 ours     SYSTEM_EXT/priv-app/OpenEUICC/*
 ours     SYSTEM_EXT/etc/permissions/*openeuicc*

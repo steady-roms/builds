@@ -1,0 +1,80 @@
+diff --git a/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java b/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
+index 7d1a842..6c993ba 100644
+--- a/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
++++ b/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
+@@ -3642,8 +3642,10 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                 // To initiate dialing circuit-switched call
+                 if (reasonInfo.getCode() == ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED
+                         && mRingingCall.getState() == ImsPhoneCall.State.IDLE
+-                        && isForegroundHigherPriority()) {
++                        && isForegroundHigherPriority()
++                        && canSilentRedial(mPendingMO)) {
+                     boolean isEmergency = isEmergencyRedial(mPendingMO, reasonInfo);
++                    ImsPhoneConnection conn = mPendingMO;
+                     mForegroundCall.detach(mPendingMO);
+                     removeConnection(mPendingMO);
+                     mImsCallInfoTracker.updateImsCallStatus(mPendingMO);
+@@ -3657,6 +3659,10 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                             mPendingSilentRedialInfo = new Pair<>(isEmergency, eccCategory);
+                         } catch (CallStateException ex) {
+                             mPendingSilentRedialInfo = null;
++                            // No redial is going to replace the failed call, so end it.
++                            conn.onDisconnect(DisconnectCause.ERROR_UNSPECIFIED);
++                            updatePhoneState();
++                            mPhone.notifyPreciseCallStateChanged();
+                         }
+                     } else {
+                         updatePhoneState();
+@@ -3664,18 +3670,21 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                     }
+                     return;
+                 } else {
++                    // If starting the IMS call threw an exception, the pending call has no ImsCall
++                    // to find it by. Keep it pending, so that EVENT_HANGUP_PENDINGMO ends it.
++                    ImsPhoneConnection conn = mPendingMO.getImsCall() == null ? mPendingMO : null;
+                     sendCallStartFailedDisconnect(imsCall, reasonInfo);
++                    mPendingMO = conn;
+                 }
+             } else if (reasonInfo.getCode() == ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED
+-                    && mForegroundCall.getState() == ImsPhoneCall.State.ALERTING) {
++                    && mForegroundCall.getState() == ImsPhoneCall.State.ALERTING
++                    && canSilentRedial(findConnection(imsCall))) {
+                 if (DBG) log("onCallStartFailed: Initiated call by silent redial"
+                         + " under ALERTING state.");
+                 ImsPhoneConnection conn = findConnection(imsCall);
+-                if (conn != null) {
+-                    mForegroundCall.detach(conn);
+-                    removeConnection(conn);
+-                    mImsCallInfoTracker.updateImsCallStatus(conn);
+-                }
++                mForegroundCall.detach(conn);
++                removeConnection(conn);
++                mImsCallInfoTracker.updateImsCallStatus(conn);
+                 updatePhoneState();
+                 mPhone.initiateSilentRedial(isEmergencyRedial(conn, reasonInfo), eccCategory);
+             } else if (findConnection(imsCall) != null) {
+@@ -6019,9 +6028,23 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+         return false;
+     }
+ 
++    /**
++     * Checks if a call which failed to start can be redialed over circuit-switched. It must be the
++     * foreground call and must not have been hung up locally. The redial uses the last number
++     * dialed through ImsPhone, which is not the number of an adhoc conference, a pulled call or an
++     * unknown call (which has no dial string).
++     */
++    private boolean canSilentRedial(ImsPhoneConnection conn) {
++        return conn != null && conn.getCall() == mForegroundCall
++                && conn.getDisconnectCause() != DisconnectCause.LOCAL
++                && !conn.isAdhocConference()
++                && !conn.isPulledCall()
++                && conn.getOrigDialString() != null;
++    }
++
+     /** IMS can ask for the retry of an emergency call without the emergency code. */
+     private boolean isEmergencyRedial(ImsPhoneConnection conn, ImsReasonInfo reasonInfo) {
+-        return (conn != null && conn.isEmergency())
++        return conn.isEmergency()
+                 || reasonInfo.getExtraCode() == ImsReasonInfo.EXTRA_CODE_CALL_RETRY_EMERGENCY;
+     }
+ 

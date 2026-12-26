@@ -1,0 +1,20 @@
+diff --git a/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java b/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
+index 6c993ba..0ff4e0b 100644
+--- a/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
++++ b/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
+@@ -3638,6 +3638,15 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                 }
+             }
+ 
++            if (mPendingMO == null
++                    && reasonInfo.getCode() == ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED
++                    && mForegroundCall.getState() == ImsPhoneCall.State.DIALING) {
++                // onCallInitiating clears mPendingMO before the network has answered the dial
++                // request. Make the call pending again, so that it is handled below exactly as if
++                // it had failed before onCallInitiating.
++                mPendingMO = findConnection(imsCall);
++            }
++
+             if (mPendingMO != null) {
+                 // To initiate dialing circuit-switched call
+                 if (reasonInfo.getCode() == ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED

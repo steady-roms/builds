@@ -1,0 +1,53 @@
+diff --git a/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java b/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
+index 9a33237..7d1a842 100644
+--- a/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
++++ b/src/java/com/android/internal/telephony/imsphone/ImsPhoneCallTracker.java
+@@ -3643,6 +3643,7 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                 if (reasonInfo.getCode() == ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED
+                         && mRingingCall.getState() == ImsPhoneCall.State.IDLE
+                         && isForegroundHigherPriority()) {
++                    boolean isEmergency = isEmergencyRedial(mPendingMO, reasonInfo);
+                     mForegroundCall.detach(mPendingMO);
+                     removeConnection(mPendingMO);
+                     mImsCallInfoTracker.updateImsCallStatus(mPendingMO);
+@@ -3653,15 +3654,13 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                     if (mBackgroundCall.getState().isAlive()) {
+                         try {
+                             hangup(mBackgroundCall);
+-                            mPendingSilentRedialInfo = new Pair<>(reasonInfo.getExtraCode() ==
+-                                ImsReasonInfo.EXTRA_CODE_CALL_RETRY_EMERGENCY, eccCategory);
++                            mPendingSilentRedialInfo = new Pair<>(isEmergency, eccCategory);
+                         } catch (CallStateException ex) {
+                             mPendingSilentRedialInfo = null;
+                         }
+                     } else {
+                         updatePhoneState();
+-                        mPhone.initiateSilentRedial(reasonInfo.getExtraCode() ==
+-                                ImsReasonInfo.EXTRA_CODE_CALL_RETRY_EMERGENCY, eccCategory);
++                        mPhone.initiateSilentRedial(isEmergency, eccCategory);
+                     }
+                     return;
+                 } else {
+@@ -3678,8 +3677,7 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+                     mImsCallInfoTracker.updateImsCallStatus(conn);
+                 }
+                 updatePhoneState();
+-                mPhone.initiateSilentRedial(reasonInfo.getExtraCode() ==
+-                        ImsReasonInfo.EXTRA_CODE_CALL_RETRY_EMERGENCY, eccCategory);
++                mPhone.initiateSilentRedial(isEmergencyRedial(conn, reasonInfo), eccCategory);
+             } else if (findConnection(imsCall) != null) {
+                 // onCallInitiating and onCallProgressing clear mPendingMO, but a failed call
+                 // can still have a tracked connection that needs to be disconnected.
+@@ -6021,6 +6019,12 @@ public class ImsPhoneCallTracker extends CallTracker implements ImsPullCall {
+         return false;
+     }
+ 
++    /** IMS can ask for the retry of an emergency call without the emergency code. */
++    private boolean isEmergencyRedial(ImsPhoneConnection conn, ImsReasonInfo reasonInfo) {
++        return (conn != null && conn.isEmergency())
++                || reasonInfo.getExtraCode() == ImsReasonInfo.EXTRA_CODE_CALL_RETRY_EMERGENCY;
++    }
++
+     private void initializeTerminalBasedCallWaiting() {
+         boolean capable = false;
+         if (mImsManager != null) {

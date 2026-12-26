@@ -120,6 +120,8 @@ t_tries() { fresh; list 1797577828/24.0; world started/$D/$((now - 9)) started/$
 brake "at most two servers for one official build" t_tries plan.py '/# brake: tries/d'
 t_month() { fresh; list 1797577828/24.0; world $(for i in 1 2 3 4 5 6 7; do echo started/2026120$i/$now; done); [ "$(FORCE=true decide)" = "no x1s-24.0-$D-r1 yes" ]; }
 brake "at most seven servers a month, also with force" t_month plan.py '/# brake: month/s/.*/    elif False: pass/'
+t_back() { fresh; list 1796974888/24.0; world x1s-24.0-$D-r1; [ "$(decide)" = "no x1s-24.0-20261211-r1 yes" ]; }
+brake "LineageOS took back a build that we have made: no server for the older one, a person is told" t_back plan.py '/# brake: back/d'
 fresh; list 1797577828/25.0; world; [ "$(decide)" = "no x1s-24.0-$D-r1 yes" ]; say $? "a new LineageOS version waits for a person"
 fresh; echo '[]' > "$FAKE/list.json"; r=$(decide 2> /dev/null); [ -z "$r" ]; say $? "an empty or unreadable list is an error, not \"nothing new\""
 t_second_try() { fresh; echo 'FAILED prepare|inactive' > "$FAKE/states"; flow; [ $code = 1 ] && nothing_runs && [ "$(decide)" = "yes x1s-24.0-$D-r1 " ]; }
@@ -135,6 +137,28 @@ check() { ( cd "$C"; python3 plan.py prepare $D "$FAKE/plan" > "$FAKE/said" 2>&1
 brake "no server before signing is set up: spare key, checksum of the tools, the tools themselves" t_setup plan.py "/ONLY_PATCHES'/d"
 t_stop() { fresh; list 1797577828/24.0; world; echo 'FAILED build|inactive' > "$FAKE/states"; flow; [ $code = 1 ] && nothing_runs && [ "$(decide)" = "no x1s-24.0-$D-r1 " ] && grep -q "Build of $D failed: build" "$FAKE/gh/db.json"; }
 brake "a compile error is not paid for twice, and a person is told" t_stop release.sh '/# brake: compile error/d'
+
+t_left_out() {  # a small official source; the second of three patches does not fit any more
+    fresh; local o=$FAKE/up/fb f; git init -q "$o"; git -C "$o" config uploadpack.allowFilter true; seq 9 > "$o/a"; seq 9 > "$o/b"; git -C "$o" add .; git -C "$o" -c user.name=t -c user.email=t@t commit -qm 1
+    ( cd "$o"; for f in a b; do sed -i 's/^5$/ours/' $f; git diff $f > "$C/patches/$f"; git checkout -q $f; done; sed -E 's/^([-+ ])([0-9])$/\1moved \2/' "$C/patches/a" > "$C/patches/gone" )
+    printf 'on fb a - drop\non fb gone - %s\non fb b - drop %s\n' "${1:-drop}" "${2:-a}" > "$C/patches.txt"
+    ( cd "$C"; PAUSE=0 python3 - "$o" "${2:-a}" <<'P'
+import subprocess, sys; sys.path.insert(0, '.')
+import xml.etree.ElementTree as ET, plan
+head = subprocess.run(['git', '-C', sys.argv[1], 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+try: r = plan.patches(ET.fromstring('<m><remote name="r" fetch="file://%s"/><project name="fb" path="fb" remote="r" revision="%s"/></m>' % (sys.argv[1][:-3], head)), 'out')
+except plan.Person as e: print(e); sys.exit(4)
+print(r); assert r == {'a': 'applies', 'gone': 'does not fit, left out', 'b': 'applies' if sys.argv[2] == 'a' else 'needs gone, left out'}
+if sys.argv[2] != 'a': sys.exit(0 if open('out/patches/fb/ours.patch').read().count('+ours') == 1 else 1)
+got = open('out/patches/fb/ours.patch').read(); assert got.count('+ours') == 2 and 'moved' not in got, got
+assert [l.split()[0] for l in plan.mine(r, 'mk')] == ['LineageOS', 'product.mk', 'extras.xml', 'signing', 'a', 'b']
+was = plan.mine(r, 'mk'); open('sign.sh', 'a').write('# changed\n'); new = set(plan.mine(r, 'mk')) - set(was); assert [l.split()[0] for l in new] == ['signing'], new
+P
+    ); }
+brake "a patch that does not fit any more is left out, the ones before and after it stay" t_left_out plan.py "s/git\('read-tree', before\)/git('read-tree', 'FETCH_HEAD')/"
+t_needs() { t_left_out drop gone; }
+brake "a patch that needs another one never goes in without it" t_needs plan.py "/if missing: /d"
+( t_left_out stop ) > "$T/log" 2>&1; [ $? = 4 ]; say $? "or stops the build, if patches.txt says so"
 
 echo "== the steps on the server (real shell, git, ccache and gcc; stand-ins for repo, apt and Android's build)"
 server_world() {  # $1: the step that fails; $2: folder that serves the compiler cache
@@ -211,9 +235,9 @@ import sys, zipfile
 zipfile.ZipFile(sys.argv[1], 'w').writestr('META-INF/com/android/metadata', 'post-security-patch-level=2026-12-01\npost-sdk-level=37\npost-timestamp=%s\npre-device=%s\n' % (sys.argv[2], sys.argv[3]))
 P
 }
-stage() {  # a signed ROM in the draft TAG, made at TIME, with our part ID -> its files in $s
-    s=$(mktemp -d -p "$T"); rom_zip "$s/lineage-24.0-$1-UNOFFICIAL-x1s.zip" "$2"; (cd "$C" && python3 updates.py entry "$s"/*.zip "https://github.com/$REPO/releases/download/$1/lineage-24.0-$1-UNOFFICIAL-x1s.zip" > "$s/update.json")
-    (cd "$s" && sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS); echo "{\"ours_id\": \"$3\", \"build\": \"$1\", \"patch_level\": \"2026-12-01\", \"patches\": {\"a/b.patch\": \"applies\"}}" > "$s/plan.json"
+stage() {  # a signed ROM in the draft TAG, made at TIME, with our parts "A B", and so many differences that nobody expected -> its files in $s
+    local n=lineage-24.0-${1#x1s-24.0-}-UNOFFICIAL-x1s.zip; s=$(mktemp -d -p "$T"); rom_zip "$s/$n" "$2"; (cd "$C" && python3 updates.py entry "$s/$n" "https://github.com/$REPO/releases/download/$1/$n" > "$s/update.json"); printf 'files\nNOT expected: %s\n' "${4:-0}" > "$s/differences.txt"
+    (cd "$s" && sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS); echo "{\"ours\": [\"${3// /\", \"}\"], \"build\": \"$1\", \"patch_level\": \"2026-12-01\", \"patches\": {\"a/b.patch\": \"${LEFT:-applies}\"}}" > "$s/plan.json"
     head -c 700000 /dev/urandom > "$T/big"; PIECE=100K rel put "$1" "$T/big" && rel add "$1" "$s"/*; }
 with_git() { fresh; origin=$FAKE/origin.git; git init -q --bare "$origin"; git -C "$C" init -q; git -C "$C" remote add origin "$origin"; git -C "$C" config push.autoSetupRemote true
     [ "$(git -C "$C" remote get-url --push origin)" = "$origin" ] || { echo "FAIL  a test would push to a real repository"; kill $$; exit 1; }; }
@@ -226,14 +250,47 @@ rm "$FAKE/gh/r1/"*.zip; jq '(.releases[] | select(.tag_name == "r1") | .assets) 
 ! rel release r1 > "$T/log" 2>&1; say $? "a ROM whose file was taken away cannot be offered again"
 fresh; echo old > "$FAKE/web"; stage r1 1000 A > "$T/log" 2>&1; git init -q --bare "$FAKE/o"; git -C "$C" init -q; git -C "$C" remote add origin "$FAKE/o"; git -C "$C" config push.autoSetupRemote true
 ! UPDATES_URL=file://$FAKE/web rel release r1 > "$T/log" 2>&1 && grep -q "still shows the old list" "$T/log"; say $? "the new list does not appear at the address that phones ask: red"
-t_auto() {  # unchanged patches may go out by themselves, everything else waits
-    with_git; sed -i 's/^AUTO_RELEASE=.*/AUTO_RELEASE=yes/' "$C/config.sh"; echo A > "$C/docs/last-good"
-    stage r2 2000 A; rel publish r2 "$s" ok; [ "$(listed)" = r2 ] || return 1
-    stage r3 3000 B; rel publish r3 "$s" ok; stage r4 4000 A; rel publish r4 "$s" no; [ "$(listed)" = r2 ]; }
-brake "goes out by itself only with unchanged patches and only expected differences" t_auto release.sh 's/^    if \[ "\$AUTO_RELEASE.*/    if true; then/'
+W1=x1s-24.0-20261218-r1 W2=x1s-24.0-20261225-r1
+week() { with_git; sed -i "s/^AUTO_RELEASE=.*/AUTO_RELEASE=${1:-yes}/; s/^WAIT_DAYS=.*/WAIT_DAYS=3/" "$C/config.sh"; printf 'A\nB\n' > "$C/docs/last-good"; list 1797577828/24.0 1798178126/24.0; }      # the last good ROM had A and B from us
+new() { stage "$@"; rel publish "$1" "$s" "$([ "${4:-0}" = 0 ] && echo ok || echo no)"; [ -z "$(listed)" ]; }      # one more test release; phones do not see it
+later() { local f=$FAKE/gh/db.json; jq --arg t "$(date -u -d "-$1 days" +%FT%TZ)" '.releases[].published_at = $t' "$f" > "$FAKE/db" && cp "$FAKE/db" "$f"; }      # all of them came out so many days ago
+told() { jq -r '.issues[]' "$FAKE/gh/db.json" | grep -q "$1"; }
+t_wait() { week; new $W1 1000 "A B" && ! told waits && grep -q "by itself 3 days after" "$FAKE/gh/$W1/NOTES" || return 1; rel auto; [ -z "$(listed)" ] || return 1; later 2; rel auto; [ -z "$(listed)" ] || return 1
+    later 4; rel auto; [ "$(listed)" = 20261218 ] && [ "$(git -C "$origin" log --all --oneline | wc -l)" = 1 ] && [ -z "$(rel auto)" ]; }
+brake "nothing new from us and only expected differences: goes to the phones by itself, but only after three days" t_wait release.sh 's/ < now - \$WAIT_DAYS \* 86400/ < now + 9/'
+t_off() { week no; new $W1 1000 "A B"; later 9; rel auto; [ -z "$(listed)" ] && told "$W1 waits"; }
+brake "AUTO_RELEASE=no: every ROM waits for a person" t_off release.sh 's/^(    local day tag.*)\[ "\$AUTO_RELEASE" = yes \] \|\| return 0/\1/; s/^    if \[ "\$AUTO_RELEASE.*gate: switched on/    if false; then :/'
+t_new() { week; new $W1 1000 "A C"; later 9; rel auto; [ -z "$(listed)" ] && told "$W1 waits"; }
+brake "something new from us waits for a person, who is told" t_new release.sh 's/^    elif \[ -n "\$new" \].*/    fi; }/'
+t_differs() { week; new $W1 1000 "A B" 1; later 9; rel auto; [ -z "$(listed)" ] && told "$W1 waits"; }
+brake "a difference that nobody expected waits for a person, who is told" t_differs release.sh '/# gate: compared/d'
+t_taken_back() { week; new $W1 1000 "A B"; list 1798178126/24.0; later 4; rel auto; [ -z "$(listed)" ] && told "LineageOS took back" || return 1; echo '[]' > "$FAKE/list.json"; ! rel auto && [ -z "$(listed)" ]; }
+brake "LineageOS took its build back while ours waited, or its list cannot be read: not released" t_taken_back release.sh '/# gate: still official/s/case \$code in/case 0 in/'
+t_stopped() { week; new $W1 1000 "A B"; rel pull $W1; later 9; rel auto; [ -z "$(listed)" ] || return 1; new $W2 2000 "A B"; later 9; rel auto; [ -z "$(listed)" ] && told "$W2 waits"; }
+brake "a person stops a test release that waits: it never comes, and the next one needs a person" t_stopped release.sh 's/rm -f "\$HERE\/docs\/last-good"; //'
+( week; new $W1 1000 "A B"; rel release $W1; stage $W2 2000 "A B"; rel publish $W2 "$s" ok; ! told waits && rel pull $W1; later 9; rel auto; [ -z "$(listed)" ] && told "$W2 waits" ) > "$T/log" 2>&1; say $? "a ROM on the phones is withdrawn while the next one waits: that one stays, and a person is told now"
+( week; LEFT="does not fit, left out"; new $W1 1000 A && told "Left out.*b.patch"; later 4; rel auto; [ "$(listed)" = 20261218 ] && told "Left out" ) > "$T/log" 2>&1; say $? "a patch was left out: a person is told, but the security update does not wait for that"
+( week; new $W1 1000 "A B"; later 4; mv "$origin" "$origin.away"; ! rel auto && jq -e '.releases[0].prerelease' "$FAKE/gh/db.json" || exit 1      # the next look starts with a new copy, in which nothing is saved yet
+  mv "$origin.away" "$origin"; echo "[]" > "$C/docs/x1s.json"; printf 'A\nB\n' > "$C/docs/last-good"; rel auto; [ "$(listed)" = 20261218 ] ) > "$T/log" 2>&1; say $? "the list could not be saved at GitHub: the next look finds the same ROM again"
+( week no; new $W1 1000 "A B"; for x in "Build of 20261218 failed: server" "Phones get no new ROM. The newest one is from: 2026-12-01" "Left out, x" "Build of 20261225 failed: build"; do rel ask "$x"; done; rel release $W1; [ "$(jq -c .issues "$FAKE/gh/db.json")" = '["Left out, x","Build of 20261225 failed: build"]' ] ) > "$T/log" 2>&1; say $? "a new ROM is out: what was said about it is closed, the rest stays open"
+t_older() { week; new $W2 1000 "A B"; rel release $W2; stage $W1 2000 "A B"; ! rel release $W1 && [ "$(listed)" = 20261225 ]; }
+brake "a ROM from an older official build is never offered after a newer one, even if it was compiled later" t_older updates.py '/# brake: older source/d'
+( week; new $W2 1000 "A B"; rel release $W2; stage $W1 2000 "A B"; rel publish $W1 "$s" ok; later 9; rel auto && [ "$(listed)" = 20261225 ] ) > "$T/log" 2>&1; say $? "and does not go out by itself either"
+t_stale() { with_git; new $W1 $((now - $1 * 86400)) A; rel release $W1; rel stale; told "Phones get no new ROM"; }
+t_silence() { t_stale 15 && ! t_stale 13 && { fresh; rel stale; told "is from: never"; }; }
+brake "phones without a new ROM for two weeks: a person is told, whatever the cause" t_silence release.sh 's/^stale\(\) \{.*/stale() { return 0/'
+t_jobs() { week; new $W1 1000 "A B"; later 4; python3 - "$C" <<'P' || return 1
+import sys, yaml
+j = yaml.safe_load(open(sys.argv[1] + '/.github/workflows/rom.yml'))['jobs']; w, r = j['waited'], j['release']
+assert 'needs' not in w and r['needs'] == 'waited' and r['if'] == "needs.waited.outputs.tag != ''" and r['concurrency']['group'] == 'list'
+assert w['outputs']['tag'] == '${{ steps.due.outputs.tag }}' and [s['id'] for s in w['steps'] if 'release.sh due' in s.get('run', '')] == ['due']
+P
+    ( cd "$C"; GITHUB_OUTPUT=$FAKE/out bash -e -c "$(part rom waited 'May a test')" ); [ "$(cat "$FAKE/out")" = "tag=$W1" ] && [ -z "$(listed)" ] || return 1
+    ( cd "$C"; bash -e -c "$(part rom release Release)" ); [ "$(listed)" = 20261218 ]; }
+brake "the workflow does that every three hours (its real text)" t_jobs .github/workflows/rom.yml 's/release\.sh auto/release.sh due/'
 t_digest() { fresh; stage r5 5000 A || return 1; jq '(.releases[0].assets[] | select(.name | endswith(".zip")) | .digest) = "sha256:0"' "$FAKE/gh/db.json" > "$FAKE/db" && cp "$FAKE/db" "$FAKE/gh/db.json"; ! rel publish r5 "$s" ok; }
 brake "GitHub must have exactly the file that was signed" t_digest release.sh 's/^    while read -r sum name.*/    :/'
-( t_auto && rel pull r2 && [ "$(listed)" = "" ] && [ ! -e "$C/docs/last-good" ] ) > "$T/log" 2>&1; say $? "a withdrawn ROM leaves the list, and the next one waits for a person"
+( t_wait && rel pull $W1 && [ "$(listed)" = "" ] && [ ! -e "$C/docs/last-good" ] ) > "$T/log" 2>&1; say $? "a withdrawn ROM leaves the list, and the next one waits for a person"
 t_two() { with_git; stage r6 6000 A; rom_zip "$FAKE/lineage-24.0-r7-UNOFFICIAL-x1s.zip" 7000; rel add r6 "$FAKE/lineage-24.0-r7-UNOFFICIAL-x1s.zip"; ! rel publish r6 "$s" ok; }
 brake "a release with two ROMs is not published" t_two release.sh '/more than one ZIP/d'
 ( t_two; jq '.releases[0].draft = false' "$FAKE/gh/db.json" > "$FAKE/db" && cp "$FAKE/db" "$FAKE/gh/db.json"; rel release r6 && [ "$(listed)" = r6 ] && rel pull r6 && [ "$(listed)" = "" ] && ! grep -q '"name": "[^"]*zip"' "$FAKE/gh/db.json" ) > "$T/log" 2>&1; say $? "and withdrawing works even then"
@@ -242,7 +299,7 @@ brake "a release with two ROMs is not published" t_two release.sh '/more than on
 # From the server's result to the test release, with the real text of both workflows. Stand-ins: server, GitHub, sign.sh, check_rom.py
 finished() {  # one paid build is done and handed over
     with_git; ready; git -C "$C" checkout -qB main; mkdir -p "$FAKE/bin" "$FAKE/lib64"; touch "$FAKE/bin/a" "$FAKE/lib64/a"; (cd "$FAKE" && rm otatools.zip && zip -qr otatools.zip bin lib64); pin; echo rom > "$FAKE/official.zip"
-    echo "{\"build\": \"$D\", \"patch_level\": \"2026-12-01\", \"ours_id\": \"A\", \"patches\": {}, \"newer\": [\"vendor/partner_gms\"], \"official_zip\": \"file://$FAKE/official.zip\", \"official_sha256\": \"$(sha256sum "$FAKE/official.zip" | cut -c-64)\"}" > "$RUNNER_TEMP/job/plan.json"; job Server; }
+    echo "{\"build\": \"$D\", \"patch_level\": \"2026-12-01\", \"ours\": [\"A\"], \"patches\": {}, \"newer\": [\"vendor/partner_gms\"], \"official_zip\": \"file://$FAKE/official.zip\", \"official_sha256\": \"$(sha256sum "$FAKE/official.zip" | cut -c-64)\"}" > "$RUNNER_TEMP/job/plan.json"; job Server; }
 hand() { PIECE=3 job Hand; }
 asset() { jq -r --arg t $TAG1 '.releases[] | select(.tag_name == $t) | .assets[].name' "$FAKE/gh/db.json" 2> /dev/null; }
 t_cut() { local n; for n in 0 1 2 3 4; do      # the connection to GitHub ends after n uploads
@@ -315,9 +372,14 @@ t_foreign() { key_world; cp "$FAKE/old.zip" "$FAKE/new.zip"; ! sign; }
 brake "a recovery that trusts Android's public test key, or not ours, is never signed off" t_foreign sign.sh '/trusts the wrong keys/d'
 
 echo "== the home PC (stand-ins for hcloud, the notice and GitHub's answer; the environment is that of cron)"
-home() {  # $1: age of GitHub's last look in hours, or "none"; the rest: more of the environment
+home() {  # $1: age of GitHub's last look in hours, or "none" (no answer), or "never/AGE" (only started by hand, workflow made so long ago); the rest: more of the environment
     local b=$FAKE/home/bin; mkdir -p "$b"; cp "$C/test/fake/hcloud" "$b/"; printf '#!/bin/bash\necho "$DBUS_SESSION_BUS_ADDRESS $*" >> %s/notices\n' "$FAKE" > "$b/notify-send"
-    printf '#!/bin/bash\necho "$*" >> %s/asked; [ %s != none ] || exit 22; echo "{\\"workflow_runs\\": [{\\"created_at\\": \\"$(date -u -d "-%s hours" +%%FT%%TZ)\\"}]}"\n' "$FAKE" "$1" "${1/none/0}" > "$b/curl"; chmod +x "$b"/*
+    cat > "$b/curl" <<P
+#!/bin/bash
+echo "\$*" >> $FAKE/asked; [ "$1" != none ] || exit 22; run="{\\"created_at\\": \\"\$(date -u -d "-${1#*/} hours" +%FT%TZ)\\"}"
+case \$* in *issues*creator=github-actions*) cat $FAKE/open 2> /dev/null || echo '[]' ;; *event=schedule*) case $1 in never*) echo '{"workflow_runs": []}' ;; *) echo "{\\"workflow_runs\\": [\$run]}" ;; esac ;; *runs*) echo '{"workflow_runs": [{"created_at": "2099-01-01T00:00:00Z"}]}' ;; *) echo "\$run" ;; esac
+P
+    chmod +x "$b"/*
     ( cd /; env -i HOME="$FAKE/home" LOGNAME=x SHELL=/bin/sh PATH=/usr/bin:/bin FAKE="$FAKE" HC_TIMEOUT=5 PAUSE=0 STATE_DIR="$FAKE/st" REPO=$REPO "${@:2}" "$C/home-brake.sh" ${ONLY:-} ); }
 t_home() { fresh; echo "11 rom-build purpose=rom-build $(date -u -d '-8 hours' +%FT%TZ)" > "$FAKE/servers"; ! home 1 || return 1; nothing_runs && grep -q "^unix:path=/run/user/$(id -u)/bus .*older than 6 h" "$FAKE/notices" && grep -q "PROBLEM.*older than 6 h" "$FAKE/home/.local/state/rom-home-brake.log" || return 1
     : > "$FAKE/notices"; home 1 && [ ! -s "$FAKE/notices" ] && tail -1 "$FAKE/home/.local/state/rom-home-brake.log" | grep -q "OK$"; }
@@ -326,6 +388,10 @@ brake "without the address of the desktop the notice would be lost" t_home home-
 t_blind_home() { fresh; echo "server-list * fail" > "$FAKE/behave"; ! home 1 && grep -q "list cannot be read" "$FAKE/notices"; }
 ( t_blind_home ) > "$T/log" 2>&1; say $? "the list cannot be read three times: a notice"
 t_quiet() { fresh; ! home 60 && grep -q "has not looked" "$FAKE/notices" && ! home none && tail -1 "$FAKE/notices" | grep -q "does not say"; }
+t_clock() { fresh; home never/20 && [ ! -e "$FAKE/notices" ] && ! home never/60 && grep -q "has not looked" "$FAKE/notices"; }
+brake "GitHub's clock does not start the workflow, only a person did: a notice, but not on the first day" t_clock home-brake.sh 's/event=schedule&//'
+t_open() { fresh; echo '[{"title": "Test release x waits"}, {"title": "No build of y"}]' > "$FAKE/open"; home 1; home 1; [ "$(grep -c "Test release x waits; No build of y" "$FAKE/notices")" = 1 ] || return 1; echo 2026-01-01 > "$FAKE/home/.local/state/rom-home-brake.log.shown"; home 1; [ "$(wc -l < "$FAKE/notices")" = 2 ]; }
+brake "what waits for a person at GitHub is shown at home, once a day" t_open home-brake.sh '/^    note "waits for a person/d'
 ( t_quiet ) > "$T/log" 2>&1; say $? "GitHub has not looked for two days, or does not answer: two different notices"
 ( fresh; ONLY=alive home 1 GH_TOKEN=abc GITHUB_ACTIONS=true && grep -q -- "--oauth2-bearer abc" "$FAKE/asked" && [ ! -e "$FAKE/n.server-list" ] ) > "$T/log" 2>&1; say $? "the sweeper at GitHub asks with its token, not with the shared limit of 60 an hour"
 t_one() { fresh; printf '%s' "$1" > "$FAKE/ssh-fail"; sed -i 's#^export FAKE=[^ ]* #export #' "$C/test/one-server.sh"; "$C/test/one-server.sh"; }
@@ -373,7 +439,8 @@ cmpr "own['system']['system/apex/x.apex'] = pack({'apex_payload.img': bytes(1080
 lib() { echo "int f(){return $2;}" | gcc -shared -fPIC -g "-Wl,--build-id=0x$1" $3 -x c -o "$T/lib-$1.so" -; }; lib aaaa 1 ""; lib bbbb 1 -DX=1; lib cccc 2 ""
 cmpr "off['vendor']['lib/m.so'], own['vendor']['lib/m.so'] = [open('$T/lib-%s.so' % x, 'rb').read() for x in ('aaaa', 'bbbb')]; assert off['vendor']['lib/m.so'] != own['vendor']['lib/m.so']" 0 "differs: SYSTEM_EXT"; say $? "a library with another build number and other debug data only is the same"
 cmpr "off['vendor']['lib/m.so'], own['vendor']['lib/m.so'] = [open('$T/lib-%s.so' % x, 'rb').read() for x in ('aaaa', 'cccc')]" 3 "differs: VENDOR/lib/m.so"; say $? "one changed number in a library is found"
-cmpr "off['system']['system/app/oat/A.odex'], own['system']['system/app/oat/A.odex'] = b'1', b'2'" 3 "differs: SYSTEM/app/oat/A.odex"; say $? "changed precompiled code is found"
+grep -vE '^differs +\*\.(odex|vdex|art|oat)$' "$HERE/expected.txt" > "$T/strict"      # these lines are only there while a patch changes the framework
+EXPECTED=$T/strict cmpr "off['system']['system/app/oat/A.odex'], own['system']['system/app/oat/A.odex'] = b'1', b'2'" 3 "differs: SYSTEM/app/oat/A.odex"; say $? "changed precompiled code is found"
 cmpr "own_i['boot.img'] = boot(b'i', b'# CONFIG_A is not set')" 3 "differs: BOOT/kernel!CONFIG_A"; say $? "another kernel setting is found"
 cmpr "own_i['recovery.img'] = boot(b'other')" 3 "differs: RECOVERY/init"; say $? "a changed file in the recovery is found, other dates in the kernel are no difference"
 cmpr "own_i['dtbo.img'] = b'e' + own_i['dtbo.img'][1:]" 3 "differs: dtbo.img"; say $? "a changed device tree file is found"

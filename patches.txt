@@ -1,4 +1,18 @@
 # state  project path               file                                                      Gerrit change  if it does not fit
 # state: on or off.  Gerrit change: number at review.lineageos.org, or -.  If it does not fit: stop (no build, a person looks) or drop
-on   frameworks/base            frameworks_base/0001-SystemUI-header-cutout-guides.patch       515470  stop
-on   frameworks/base            frameworks_base/0002-SystemUI-date-width.patch                 515471  stop
+# (the ROM is built without it, and a person is told). A file name after that: only together with that patch, which has to stand above.
+# drop for everything that the official build lives without: security updates must not wait for it
+on   frameworks/base            frameworks_base/0001-SystemUI-header-cutout-guides.patch       515470  drop
+on   frameworks/base            frameworks_base/0002-SystemUI-date-width.patch                 515471  drop
+# Repeats a call over the older network when its set-up over 4G or Wi-Fi fails. 0001 to 0003 only fit in this order. The settings line makes 4G ask
+# for the repeat; without 0003 it would only take a second try over 4G away
+on   frameworks/opt/telephony   frameworks_opt_telephony/0001-imsphone-Keep-the-emergency-mark-in-the-CS-redial.patch  -  drop
+on   frameworks/opt/telephony   frameworks_opt_telephony/0002-imsphone-Do-not-redial-the-wrong-call-on-CS.patch        -  drop
+on   frameworks/opt/telephony   frameworks_opt_telephony/0003-imsphone-Redial-on-CS-after-onCallInitiating.patch       -  drop
+on   device/samsung/universal9830-common  device_samsung_universal9830-common/0001-CarrierSettingsOverlayCommon-Allow-the-CS-redial-on-LTE.patch  -  drop  frameworks_opt_telephony/0003-imsphone-Redial-on-CS-after-onCallInitiating.patch
+# Hands official warnings (Cell Broadcast) to Android in the form that it reads. Tested on a PC with made-up pages only, never with a real warning
+on   device/samsung/universal9830-common  device_samsung_universal9830-common/0001-libsec-ril-shim-cell-broadcast-page.patch  -  drop
+# A download goes on with the screen off; the first new ROM after an update is announced too, with a sound
+on   packages/apps/Updater      packages_apps_Updater/0001-Updater-Keep-the-service-started-while-downloading.patch     -  drop
+on   packages/apps/Updater      packages_apps_Updater/0002-Updater-Announce-the-first-new-build-after-an-update.patch    -  drop
+on   packages/apps/Updater      packages_apps_Updater/0003-Updater-Make-a-sound-for-new-updates.patch                    -  drop

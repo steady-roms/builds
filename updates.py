@@ -2,7 +2,7 @@
 """The update list that LineageOS's Updater app on the phone reads (docs/x1s.json, served by GitHub Pages).
 
   updates.py entry ROM.zip URL        prints the entry for one ROM; everything comes from the ZIP itself
-  updates.py add LIST ENTRY.json      puts it on top, keeps the newest three, checks the list
+  updates.py add LIST ENTRY.json      puts it on top, keeps the newest three, checks the list. Refuses a ROM from an older official build
   updates.py remove LIST FILENAME     takes one ROM out
   updates.py check LIST [DATE SDK]    what would a phone with a build of DATE (seconds) and Android level SDK do with each entry?
 
@@ -46,6 +46,8 @@ def main():
     if cmd == 'add':
         new = json.load(open(a[1])); builds = [b for b in builds if b['files'][0]['filename'] != new['files'][0]['filename']]
         if builds and new['datetime'] <= max(b['datetime'] for b in builds): raise SystemExit('older than the newest ROM in the list: phones would not take it')
+        day = lambda b: b['files'][0]['filename'].split('-')[2]
+        if builds and day(new) < max(day(b) for b in builds): raise SystemExit('made from an older official build than the newest ROM in the list: a step back for phones')      # brake: older source
         builds = [new] + builds[:2]
     elif cmd == 'remove': builds = [b for b in builds if b['files'][0]['filename'] != a[1]]
     result = check(builds, *(int(x) for x in a[1:3])) if cmd == 'check' else check(builds)

@@ -1,0 +1,40 @@
+From 4e8bf74d7fead44acb886f0d4b31be501ce3f865 Mon Sep 17 00:00:00 2001
+From: Author <author@example.invalid>
+Date: Sat, 26 Dec 2026 16:23:42 +0100
+Subject: [PATCH] Updater: Keep the service started while downloading
+
+UpdaterService can end up bound but not started while the activity is
+visible:
+
+- When the activity is recreated, onUnbind() runs after the new
+  instance has called startService(), and stopSelf() revokes that start.
+- onBind() is not called again when the activity comes back to a
+  running service, so mHasClients stays false and pausing a download
+  stops the service although the activity is bound.
+
+A download started or resumed in that state fails when the activity is
+stopped, e.g. by turning off the screen: startForeground() does not put
+the service into the started state, so it is destroyed on unbind.
+
+Start the service with every download. tryStopSelf() leaves it alone
+until the download is over.
+
+Assisted-by: LLM - Claude Opus 5.6
+---
+ .../org/lineageos/updater/controller/UpdaterController.java    | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/app/src/main/java/org/lineageos/updater/controller/UpdaterController.java b/app/src/main/java/org/lineageos/updater/controller/UpdaterController.java
+index 9b85612..18e8457 100644
+--- a/app/src/main/java/org/lineageos/updater/controller/UpdaterController.java
++++ b/app/src/main/java/org/lineageos/updater/controller/UpdaterController.java
+@@ -134,6 +134,9 @@ public class UpdaterController {
+         }
+         entry.mDownloadClient = downloadClient;
+         mActiveDownloads++;
++        // The service may only be bound by now, and startForeground() does not keep a bound
++        // service alive once the activity is gone
++        mContext.startService(new Intent(mContext, UpdaterService.class));
+     }
+ 
+     private void removeDownloadClient(DownloadEntry entry) {

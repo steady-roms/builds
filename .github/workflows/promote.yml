@@ -1,11 +1,11 @@
-# The one button for people: let a test release go to the phones, or take a bad ROM back.
+# The one button for people: let a test release go to the phones now, or take a bad ROM back (also a test release that would go out by itself).
 name: Release or withdraw
 on:
   workflow_dispatch:
     inputs:
       tag: {required: true, description: "for example x1s-24.0-20261218-r1"}
       what: {type: choice, options: [release, pull], description: "release: offer it to all phones. pull: take it back"}
-permissions: {contents: write}
+permissions: {contents: write, issues: write}
 concurrency: {group: list}
 jobs:
   promote:

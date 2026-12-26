@@ -1,0 +1,74 @@
+diff --git a/libshims/libsec-ril/main.cpp b/libshims/libsec-ril/main.cpp
+index 8a3fe49..7902396 100644
+--- a/libshims/libsec-ril/main.cpp
++++ b/libshims/libsec-ril/main.cpp
+@@ -6,6 +6,7 @@
+ #include <dlfcn.h>
+ 
+ #include <cstddef>
++#include <cstdint>
+ #include <mutex>
+ #include <string>
+ #include <unordered_map>
+@@ -23,6 +24,10 @@
+ 
+ static constexpr char kRealPath[] = "/vendor/lib64/" REAL_LIB_NAME;
+ 
++// RIL_UNSOL_RESPONSE_NEW_BROADCAST_SMS. The real library reports it with this
++// number, not with the 1021 of ril.h.
++static constexpr int kUnsolNewBroadcastSms = 2201021;
++
+ using SamsungRequestFunc = void (*)(int, void*, size_t, RIL_Token, RIL_SOCKET_ID);
+ 
+ // Samsung extends RIL_RadioFunctions after onRequest. Only describe the
+@@ -224,6 +229,33 @@ static void shimOnRequestComplete(RIL_Token token, RIL_Errno error, void* respon
+     gRealEnv->OnRequestComplete(token, error, response, responselen);
+ }
+ 
++// The real library hands out a cell broadcast page in Samsung's own layout: the
++// length of the page and the length of the warning area data (16 bit each, low
++// byte first), the page, the area data. Samsung's framework takes that apart.
++// AOSP expects the bare page of 3GPP TS 23.041 and cannot read this, so pass on
++// the page alone. Without the area data an alert is shown at once instead of
++// only inside the area. Anything else is passed on as it is.
++static void shimOnUnsolicitedResponse(int unsolResponse, const void* data, size_t datalen,
++                                      RIL_SOCKET_ID socketId) {
++    constexpr size_t kLengthsSize = 4;
++    constexpr size_t kMinPageSize = 6;    // the header of 3GPP TS 23.041
++    constexpr size_t kMaxPageSize = 255;  // the modem sends this length in one byte
++
++    if (unsolResponse == kUnsolNewBroadcastSms && data != nullptr &&
++        datalen >= kLengthsSize + kMinPageSize) {
++        const uint8_t* bytes = static_cast<const uint8_t*>(data);
++        const size_t pageLen = bytes[0] | bytes[1] << 8;
++        const size_t areaLen = bytes[2] | bytes[3] << 8;
++        if (pageLen >= kMinPageSize && pageLen <= kMaxPageSize &&
++            kLengthsSize + pageLen + areaLen == datalen) {
++            data = bytes + kLengthsSize;
++            datalen = pageLen;
++        }
++    }
++
++    gRealEnv->OnUnsolicitedResponse(unsolResponse, data, datalen, socketId);
++}
++
+ extern "C" const RIL_RadioFunctions* RIL_Init(const RIL_Env* env, int argc, char** argv) {
+     RilInit realRilInit = getRealInit("RIL_Init");
+     if (realRilInit == nullptr) {
+@@ -233,6 +265,7 @@ extern "C" const RIL_RadioFunctions* RIL_Init(const RIL_Env* env, int argc, char
+     gRealEnv = env;
+     gShimEnv = *env;
+     gShimEnv.OnRequestComplete = shimOnRequestComplete;
++    gShimEnv.OnUnsolicitedResponse = shimOnUnsolicitedResponse;
+ 
+     const RIL_RadioFunctions* real = realRilInit(&gShimEnv, argc, argv);
+     if (real == nullptr) {
+@@ -255,7 +288,7 @@ extern "C" const RIL_RadioFunctions* RIL_Init(const RIL_Env* env, int argc, char
+         return nullptr;
+     }
+ 
+-    ALOGI("sec-ril-shim: installed SMSC format shim");
++    ALOGI("sec-ril-shim: installed SMSC and cell broadcast format shim");
+     return real;
+ }
+ 

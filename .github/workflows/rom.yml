@@ -1,5 +1,6 @@
 # A new official LineageOS build for the phone -> our own complete ROM, compiled from source.
-# check (free) -> build (the only part that costs money) -> delete the server. Then finish.yml signs, compares and publishes.
+# check (free) -> build (the only part that costs money) -> delete the server. Then finish.yml signs, compares and publishes a test release.
+# Apart from that: waited (free) -> release, for a test release that nobody stopped for WAIT_DAYS.
 name: ROM
 on:
   schedule: [{cron: "23 */3 * * *"}]
@@ -86,3 +87,29 @@ jobs:
       - run: ./server.sh tool
       - env: {HCLOUD_TOKEN: "${{ secrets.HCLOUD_TOKEN }}"}
         run: ./server.sh down
+
+  waited:      # does not need the jobs above, so that a failed build does not hold back an older ROM, and the other way round
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {contents: read, issues: write}
+    outputs: {tag: "${{ steps.due.outputs.tag }}"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Are the phones without a new ROM for too long?
+        run: ./release.sh stale
+      - name: May a test release go to the phones by itself now?
+        id: due
+        run: tag=$(./release.sh due); echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
+
+  release:
+    needs: waited
+    if: needs.waited.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: write, issues: write}
+    concurrency: {group: list}      # one after the other with "Release or withdraw", and then everything is asked again
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {ref: "${{ github.event.repository.default_branch }}"}
+      - name: Release it
+        run: ./release.sh auto

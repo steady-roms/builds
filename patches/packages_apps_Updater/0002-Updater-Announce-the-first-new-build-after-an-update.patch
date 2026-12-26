@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Author <author@example.invalid>
+Date: Sat, 26 Dec 2026 17:09:43 +0100
+Subject: [PATCH] Updater: Announce the first new build after an update
+
+No notification was shown while the local database was empty. That made
+sense when the app kept the whole server response: an empty state meant
+that nothing had been fetched before.
+
+The database only holds builds that can be installed, though. It is
+empty again after every installed update, so the first new build after
+that was added without a notification.
+
+Builds that are not newer than the installed one are filtered before
+this check, so the running build is still not announced.
+
+Assisted-by: LLM - Claude Opus 5.6
+---
+ .../main/java/org/lineageos/updater/data/UpdatesRepository.kt   | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/lineageos/updater/data/UpdatesRepository.kt b/app/src/main/java/org/lineageos/updater/data/UpdatesRepository.kt
+index c9e2350..a040f9e 100644
+--- a/app/src/main/java/org/lineageos/updater/data/UpdatesRepository.kt
++++ b/app/src/main/java/org/lineageos/updater/data/UpdatesRepository.kt
+@@ -61,7 +61,7 @@ class UpdatesRepository(
+ 
+         val networkIds = networkUpdates.map { it.downloadId }.toSet()
+ 
+-        if (localUpdates.isNotEmpty() && networkUpdates.any { it.downloadId !in localUpdates }) {
++        if (networkUpdates.any { it.downloadId !in localUpdates }) {
+             notificationHelper.showNewUpdatesNotification()
+         }
+ 
+-- 
+2.43.0
+

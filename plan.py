@@ -2,6 +2,7 @@
 """The free check before any server is paid for. Python 3 and git only.
 
   plan.py decide            Is there an official build that we have not built yet, and may we start?  -> go, build, tag, why
+  plan.py offered BUILD     Does LineageOS still offer this official build? Exit code 4: no, it was taken back.
   plan.py may BUILD [TAG]   The same question again, right before a server is created (somebody may have pressed "Re-run"). Exit code 4: no.
   plan.py prepare BUILD DIR Writes everything the build needs into DIR: the official source revisions, our additions, and
                             our patches as they apply to exactly these revisions.
@@ -49,8 +50,9 @@ def gh(path): return json.loads(subprocess.run(['gh', 'api', '--paginate', 'repo
 
 
 def decide(force, commit, now):
-    b = builds()[-1]; day = b['build']; prefix = '%s-%s-%s-' % (CFG['DEVICE'], CFG['VERSION'], day)
-    ours = [r for r in gh('releases') if r['tag_name'].startswith(prefix)]
+    b = builds()[-1]; day = b['build']; every = '%s-%s-' % (CFG['DEVICE'], CFG['VERSION']); prefix = every + day + '-'
+    ours = [r for r in gh('releases') if r['tag_name'].startswith(every)]; newest = max([r['tag_name'].split('-')[2] for r in ours], default='')
+    ours = [r for r in ours if r['tag_name'].startswith(prefix)]
     # a draft counts only when the server's result is completely in it (its last file is unsigned.sha256)
     done = [r for r in ours if not r['draft'] or any(a['name'] in ('unsigned.sha256', 'SHA256SUMS') for a in r['assets'])]
     started = [r['ref'].split('/')[3:] for r in gh('git/matching-refs/tags/started/')]
@@ -59,6 +61,7 @@ def decide(force, commit, now):
     last = max([int(n) for r in ours for n in re.findall(r'^r(\d+)$', r['tag_name'][len(prefix):])], default=0)     # not the number of releases: one may have been deleted by hand
     out = {'build': day, 'tag': prefix + 'r%d' % (last + 1), 'go': 'no', 'ask': ''}
     if b['version'] != CFG['VERSION']: out.update(why='LineageOS %s is new for %s' % (b['version'], CFG['DEVICE']), ask='yes')
+    elif newest > day and not force: out.update(why='LineageOS took back the official build of %s, and we have built it' % newest, ask='yes')      # brake: back
     elif this_month >= int(CFG['MAX_STARTS_PER_MONTH']): out.update(why='%d servers were started this month' % this_month, ask='yes')      # brake: month
     elif done and not force:
         out.update(why='already built: ' + done[0]['tag_name']); old = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now - 6 * 3600))
@@ -150,33 +153,38 @@ def patches(root, out):
     for line in open(HERE + '/patches.txt'):
         w = line.split('#')[0].split()
         if not w: continue
-        state, path, file, change, conflict = w
-        if state == 'on': todo.setdefault(path, []).append((file, change, conflict))
+        state, path, file, change, conflict, *needs = w
+        if state == 'on': todo.setdefault(path, []).append((file, change, conflict, needs))
         else: result[file] = 'off'
     for path, files in todo.items():
         p = projects[path]; url = remotes[p.get('remote')] if p.get('remote') else 'https://github.com'
         with tempfile.TemporaryDirectory() as d:
             git = get(d, url + '/' + p.get('name'), p.get('revision')); git('read-tree', 'FETCH_HEAD')
-            for file, change, conflict in files:
-                f = '%s/patches/%s' % (HERE, file)
+            for file, change, conflict, needs in files:
+                missing = [n for n in needs if not result.get(n, 'off').startswith(('applies', 'merged'))]
+                if missing: result[file] = 'needs %s, left out' % missing[0].split('/')[-1]; continue
+                f = '%s/patches/%s' % (HERE, file); before = git('write-tree', '--missing-ok').stdout.strip()
                 if not git('apply', '--cached', f).returncode: result[file] = 'applies'
                 elif not git('apply', '--cached', '--check', '-R', f).returncode or merged(change): result[file] = 'merged by LineageOS, dropped'
                 elif not git('apply', '--cached', '--3way', f).returncode: result[file] = 'applies after a merge'
-                elif conflict == 'drop': git('read-tree', 'FETCH_HEAD'); result[file] = 'does not fit, left out'; raise_if_earlier(files, file, result)
+                elif conflict == 'drop': git('read-tree', before); result[file] = 'does not fit, left out'      # the patches before it stay
                 else: raise Person('%s does not fit the official source any more' % file)
             diff = git('diff', '--cached', '--binary', 'FETCH_HEAD').stdout
             if diff: os.makedirs('%s/patches/%s' % (out, path)); open('%s/patches/%s/ours.patch' % (out, path), 'w').write(diff)
     return result
 
 
-def raise_if_earlier(files, file, result):
-    """After a failed merge the index is reset, so leaving a patch out is only safe if nothing before it was applied."""
-    if any(result.get(f, '').startswith('applies') for f, _, _ in files if f != file): raise Person('%s does not fit, and other patches come before it' % file)
-
-
 def merged(change):
     if change == '-': return False
     return json.loads(fetch('https://review.lineageos.org/changes/%s' % change).split(b'\n', 1)[1])['status'] == 'MERGED'
+
+
+def mine(result, mk):
+    """What is ours in this ROM, line by line. If the last good ROM had every line too, only LineageOS's own changes are new. A patch less is nothing new."""
+    h = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+    sign = ''.join(open(HERE + '/' + f).read() for f in ('sign.sh', 'recovery_keys.py', 'vendor_extra/spare.x509.pem')) + CFG['OTATOOLS_SHA256']      # the comparison looks at the unsigned ROM, so it cannot see this
+    return ['LineageOS ' + CFG['VERSION'], 'product.mk ' + h(mk), 'extras.xml ' + h(open(HERE + '/extras.xml').read()), 'signing ' + h(sign)] + \
+           ['%s %s %s' % (f, h(open(HERE + '/patches/' + f).read()), r) for f, r in sorted(result.items()) if r.startswith('applies')]
 
 
 def prepare(day, out):
@@ -187,11 +195,8 @@ def prepare(day, out):
     shutil.copytree(HERE + '/vendor_extra', out + '/vendor_extra', dirs_exist_ok=True)
     owner, name = REPO.lower().split('/')[0], REPO.split('/')[1]
     mk = open(out + '/vendor_extra/product.mk').read().replace('@UPDATES@', 'https://%s.github.io/%s/%s.json' % (owner, name, CFG['DEVICE'])); open(out + '/vendor_extra/product.mk', 'w').write(mk)
-    # what is ours in this ROM: if this is the same as in the last released ROM, only LineageOS's own changes are new
-    ours = json.dumps([CFG['VERSION'], {f: [r, open(HERE + '/patches/' + f).read()] for f, r in sorted(result.items()) if r.startswith('applies')}, mk, open(HERE + '/extras.xml').read()])
     info = {'build': day, 'time': b['time'], 'patch_level': b['rom']['os_patch_level'], 'official_zip': b['rom']['url'], 'official_sha256': b['rom']['sha256'],
-            'projects': sum(1 for _ in root.iter('project')), 'added': {p.get('path'): p.get('revision') for p in extra.iter('project')}, 'patches': result, 'newer': newer(extra),
-            'ours_id': hashlib.sha256(ours.encode()).hexdigest()[:16]}
+            'projects': sum(1 for _ in root.iter('project')), 'added': {p.get('path'): p.get('revision') for p in extra.iter('project')}, 'patches': result, 'newer': newer(extra), 'ours': mine(result, mk)}
     json.dump(info, open(out + '/plan.json', 'w'), indent=1); return info
 
 
@@ -204,6 +209,9 @@ def main():
                 if [out['build'], out['tag']] != [sys.argv[2], (sys.argv[3:] + [''])[0] or out['tag']]: raise Person('this run is outdated: a new one would build %s' % out['tag'])
                 return 0
             if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(''.join('%s=%s\n' % x for x in out.items()))
+        elif sys.argv[1] == 'offered':
+            if sys.argv[2] not in [b['build'] for b in builds()]: raise Person('LineageOS does not offer the build of %s any more' % sys.argv[2])
+            return 0
         else: out = prepare(sys.argv[2], sys.argv[3])
     except Person as e: print(e); return 4
     print(json.dumps(out, indent=1)); return 0

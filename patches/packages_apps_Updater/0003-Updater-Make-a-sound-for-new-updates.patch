@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Author <author@example.invalid>
+Date: Sat, 26 Dec 2026 17:06:18 +0100
+Subject: [PATCH] Updater: Make a sound for new updates
+
+The notification about new updates was as silent as the one that shows
+the progress of a download. It is posted once per build, so it is easy
+to miss.
+
+Apps can't raise the importance of a channel that exists already, so
+replace the channel with a new one.
+
+Assisted-by: LLM - Claude Opus 5.6
+---
+ .../lineageos/updater/notifications/NotificationHelper.kt  | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt b/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt
+index 47489ac..bbb9dba 100644
+--- a/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt
++++ b/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt
+@@ -25,6 +25,7 @@ class NotificationHelper(context: Context) {
+         context.getSystemService() ?: throw IllegalStateException()
+ 
+     fun setUpNotificationChannels() {
++        notificationManager.deleteNotificationChannel(CHANNEL_NEW_UPDATES_SILENT)
+         notificationManager.createNotificationChannels(
+             listOf(
+                 NotificationChannel(
+@@ -40,7 +41,7 @@ class NotificationHelper(context: Context) {
+                 NotificationChannel(
+                     CHANNEL_NEW_UPDATES,
+                     appContext.getString(R.string.new_updates_channel_title),
+-                    NotificationManager.IMPORTANCE_LOW,
++                    NotificationManager.IMPORTANCE_DEFAULT,
+                 ),
+                 NotificationChannel(
+                     CHANNEL_INSTALL_ERROR,
+@@ -104,7 +105,9 @@ class NotificationHelper(context: Context) {
+     companion object {
+         const val CHANNEL_EXPORT = "export_notification_channel"
+         private const val CHANNEL_INSTALL_ERROR = "install_error_notification_channel"
+-        private const val CHANNEL_NEW_UPDATES = "new_updates_notification_channel"
++        // The importance of an existing channel can't be raised, so this one needed a new ID
++        private const val CHANNEL_NEW_UPDATES = "new_updates_alerting_notification_channel"
++        private const val CHANNEL_NEW_UPDATES_SILENT = "new_updates_notification_channel"
+         const val CHANNEL_ONGOING = "ongoing_notification_channel"
+ 
+         private const val ID_EXPORT = 16
+-- 
+2.43.0
+

@@ -1,0 +1,16 @@
+diff --git a/rro_overlays/CarrierSettingsOverlayCommon/res/xml/carrier_config_override.xml b/rro_overlays/CarrierSettingsOverlayCommon/res/xml/carrier_config_override.xml
+index f1307a1..63960f0 100644
+--- a/rro_overlays/CarrierSettingsOverlayCommon/res/xml/carrier_config_override.xml
++++ b/rro_overlays/CarrierSettingsOverlayCommon/res/xml/carrier_config_override.xml
+@@ -4,6 +4,11 @@
+     SPDX-License-Identifier: Apache-2.0
+ -->
+ <carrier_config>
++    <!-- The radio HAL does not report the LTE attach type. IMS takes that for EPS only and then
++         never redials a failed call over CS. Keep only the condition for NR (1). -->
++    <int-array name="imsvoice.csfb_block_condition_int_array" num="1">
++        <item value="1" />
++    </int-array>
+     <!-- The platform does not report dedicated-bearer QoS. -->
+     <boolean name="ims.support_sdp_precondition_bool" value="false" />
+     <boolean name="imsvoice.release_call_on_qos_lost_during_setup_bool" value="false" />

@@ -1,1 +1,6 @@
-87b0c90efd48e27b
+LineageOS 24.0
+product.mk 6e968ed37e54daf2
+extras.xml 4f691982ef85b4e8
+signing 0f8dc44b7cc6290c
+frameworks_base/0001-SystemUI-header-cutout-guides.patch b73d08ad32bad3a0 applies
+frameworks_base/0002-SystemUI-date-width.patch a7f0e4462a77641a applies
