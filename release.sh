@@ -53,7 +53,7 @@ why_not() {     # PLAN.json SAME: why a person has to release this ROM. Says not
     local new; new=$(jq -r --rawfile good <(cat "$HERE/docs/last-good" 2> /dev/null) '(.ours // ["everything"]) - ($good | split("\n")) | join(", ")' "$1") || new="plan.json cannot be read"
     if [ "$AUTO_RELEASE" != yes ]; then echo "AUTO_RELEASE in config.sh is not yes."                                                   # gate: switched on
     elif [ "$2" != ok ]; then echo "It differs from the official build in a way that nobody has looked at, see differences.txt."       # gate: compared
-    elif [ -n "$new" ]; then echo "The last good ROM did not have this from us: $new."; fi; }                                          # gate: only LineageOS's own changes are new
+    elif [ -n "$new" ]; then echo "New since the last good ROM: $new."; fi; }                                          # gate: only LineageOS's own changes are new
 waits() { ask "Test release $1 waits" "$2 Install it on a test phone. Then start the workflow \"Release or withdraw\" with this tag. Phones do not see it before. To refuse it, choose \"pull\" there: closing this issue alone does not stop anything."; }
 publish() {
     local tag=$1 d=$2 same=$3 have why left; have=$(gh release view "${R[@]}" "$tag" --json assets --jq '.assets[] | "\(.digest)  \(.name)"'); why=$(why_not "$d/plan.json" "$same")

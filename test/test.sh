@@ -83,7 +83,7 @@ t_dead() { fresh; echo 'RUNNING build|failed' > "$FAKE/states"; flow; [ $code = 
 brake "the build program was killed" t_dead server.sh '/brake: dead/d'
 t_ends() { fresh; mkdir "$FAKE/bin"; echo real > "$FAKE/states"; echo "RUNNING result" > "$FAKE/root/state"; printf '#!/bin/bash\necho OK > state; echo inactive; exit 3\n' > "$FAKE/bin/systemctl"; chmod +x "$FAKE/bin/systemctl"; flow; [ $code = 0 ] && nothing_runs && [ -e "$RUNNER_TEMP/built" ]; }
 brake "a build that ends in the moment of the question is not taken for dead" t_ends server.sh "s/'systemctl is-active rom \|\| true; (cat state .*echo starting)'/'\1; systemctl is-active rom || true'/"
-t_piece() { fresh; mkdir "$FAKE/root/ccache"; head -c 90000 /dev/urandom > "$FAKE/root/ccache/x"; echo 'ccache.tar.02' > "$FAKE/ssh-fail"; PIECE=20K flow; [ $code = 0 ] && nothing_runs && [ -e "$RUNNER_TEMP/built" ] && [ ! -e "$RUNNER_TEMP/out/cache" ]; }
+t_piece() { fresh; mkdir "$FAKE/root/ccache"; head -c 90000 /dev/urandom > "$FAKE/root/ccache/x"; echo 'ccache.tar.02' > "$FAKE/ssh-fail"; SSH_TIMEOUT=4 PIECE=20K flow; [ $code = 0 ] && nothing_runs && [ -e "$RUNNER_TEMP/built" ] && [ ! -e "$RUNNER_TEMP/out/cache" ]; }
 ( t_piece ) > "$T/log" 2>&1; say $? "a piece of the compiler cache cannot be fetched: no cache is saved, the ROM is"
 t_late() { fresh; mkdir -p "$FAKE/root/ccache" "$RUNNER_TEMP/s" "$RUNNER_TEMP/out"; echo x > "$FAKE/root/ccache/x"; echo 192.0.2.7 > "$RUNNER_TEMP/s/ip"; echo $(($(date +%s) - $1 * 60)) > "$RUNNER_TEMP/s/created"; ( cd "$C"; STATE_DIR=$RUNNER_TEMP/s ./server.sh cache "$RUNNER_TEMP/out" none ); [ -e "$RUNNER_TEMP/out/cache/SHA256SUMS" ]; }
 t_time() { t_late 280 && ! t_late 329; }
@@ -153,6 +153,8 @@ if sys.argv[2] != 'a': sys.exit(0 if open('out/patches/fb/ours.patch').read().co
 got = open('out/patches/fb/ours.patch').read(); assert got.count('+ours') == 2 and 'moved' not in got, got
 assert [l.split()[0] for l in plan.mine(r, 'mk')] == ['LineageOS', 'product.mk', 'extras.xml', 'signing', 'a', 'b']
 was = plan.mine(r, 'mk'); open('sign.sh', 'a').write('# changed\n'); new = set(plan.mine(r, 'mk')) - set(was); assert [l.split()[0] for l in new] == ['signing'], new
+at = lambda rev: set(plan.mine(r, 'mk', ET.fromstring('<m><project path="frameworks/opt/telephony" revision="%s"/><project path="fb" revision="%s"/></m>' % (rev * 40, rev * 40)).iter('project')))
+assert at('a') - at('b') == {'frameworks/opt/telephony at ' + 'a' * 12}, at('a') - at('b')
 P
     ); }
 brake "a patch that does not fit any more is left out, the ones before and after it stay" t_left_out plan.py "s/git\('read-tree', before\)/git('read-tree', 'FETCH_HEAD')/"

@@ -179,12 +179,14 @@ def merged(change):
     return json.loads(fetch('https://review.lineageos.org/changes/%s' % change).split(b'\n', 1)[1])['status'] == 'MERGED'
 
 
-def mine(result, mk):
-    """What is ours in this ROM, line by line. If the last good ROM had every line too, only LineageOS's own changes are new. A patch less is nothing new."""
+def mine(result, mk, official=()):
+    """What is ours in this ROM, line by line. If the last good ROM had every line too, only LineageOS's own changes are new. A patch less is nothing new.
+    The projects in WATCH count as well: calls and warnings hang on our patches there, and a change by LineageOS can spoil them although they still fit."""
     h = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
     sign = ''.join(open(HERE + '/' + f).read() for f in ('sign.sh', 'recovery_keys.py', 'vendor_extra/spare.x509.pem')) + CFG['OTATOOLS_SHA256']      # the comparison looks at the unsigned ROM, so it cannot see this
     return ['LineageOS ' + CFG['VERSION'], 'product.mk ' + h(mk), 'extras.xml ' + h(open(HERE + '/extras.xml').read()), 'signing ' + h(sign)] + \
-           ['%s %s %s' % (f, h(open(HERE + '/patches/' + f).read()), r) for f, r in sorted(result.items()) if r.startswith('applies')]
+           ['%s %s %s' % (f, h(open(HERE + '/patches/' + f).read()), r) for f, r in sorted(result.items()) if r.startswith('applies')] + \
+           ['%s at %s' % (p.get('path'), p.get('revision')[:12]) for p in official if p.get('path') in CFG['WATCH'].split(',')]
 
 
 def prepare(day, out):
@@ -196,7 +198,7 @@ def prepare(day, out):
     owner, name = REPO.lower().split('/')[0], REPO.split('/')[1]
     mk = open(out + '/vendor_extra/product.mk').read().replace('@UPDATES@', 'https://%s.github.io/%s/%s.json' % (owner, name, CFG['DEVICE'])); open(out + '/vendor_extra/product.mk', 'w').write(mk)
     info = {'build': day, 'time': b['time'], 'patch_level': b['rom']['os_patch_level'], 'official_zip': b['rom']['url'], 'official_sha256': b['rom']['sha256'],
-            'projects': sum(1 for _ in root.iter('project')), 'added': {p.get('path'): p.get('revision') for p in extra.iter('project')}, 'patches': result, 'newer': newer(extra), 'ours': mine(result, mk)}
+            'projects': sum(1 for _ in root.iter('project')), 'added': {p.get('path'): p.get('revision') for p in extra.iter('project')}, 'patches': result, 'newer': newer(extra), 'ours': mine(result, mk, root.iter('project'))}
     json.dump(info, open(out + '/plan.json', 'w'), indent=1); return info
 
 
