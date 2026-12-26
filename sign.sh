@@ -26,7 +26,7 @@ else offline() { sudo unshare -n sudo -u "$(id -un)" env "PATH=$PATH" "TMPDIR=$T
 if offline bash -c ': > /dev/tcp/1.1.1.1/443' 2> /dev/null; then echo "the network is still on: not signing" >&2; exit 1; fi
 
 # The signing tool would keep this finished image, which still trusts Android's public test key and not ours. Without it, the tool builds a new one.
-cp "$TF" "$W/tf.zip"; zip -qd "$W/tf.zip" BOOTABLE_IMAGES/recovery.img
+cp "$TF" "$W/tf.zip"; zip -qd "$W/tf.zip" BOOTABLE_IMAGES/recovery.img > /dev/null || [ $? = 12 ]      # 12: it is not there
 offline sign_target_files_apks -p "$W/t" "${args[@]}" "$W/tf.zip" "$W/signed.zip" > "$OUT/sign.log" 2>&1 || { tail -30 "$OUT/sign.log" >&2; exit 1; }
 offline ota_from_target_files -p "$W/t" -k "$K/releasekey" --block "$W/signed.zip" "$OUT/$NAME" >> "$OUT/sign.log" 2>&1 || { tail -30 "$OUT/sign.log" >&2; exit 1; }
 

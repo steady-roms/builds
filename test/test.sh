@@ -286,6 +286,33 @@ t_offline() { sign_world; sed -i "s/^OTATOOLS_SHA256=.*/OTATOOLS_SHA256=$(sha256
 if (: > /dev/tcp/1.1.1.1/443) 2> /dev/null; then brake "no network while signing" t_offline sign.sh '/^if unshare/,/^else offline/c offline() { "$@"; }
 /the network is still on/d'; else echo "--    no network here: the test \"no network while signing\" would prove nothing"; fi
 
+# The stand-in for the signing tool does what the real one does: a finished recovery in BOOTABLE_IMAGES is kept, with the keys it was built with
+key_world() { sign_world; openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out "$FAKE/keys/releasekey.x509.pem" -subj /CN=t 2> /dev/null; openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out "$FAKE/testkey.x509.pem" -subj /CN=public 2> /dev/null
+    cp "$C/vendor_extra/spare.x509.pem" "$FAKE/"; cp "$C/test/lineage.x509.pem" "$FAKE/"; cp "$(command -v lz4)" "$z/bin/lz4"; printf '#!/bin/bash\nexit 0\n' > "$z/bin/check_ota_package_signature"; printf '#!/bin/bash\ntouch "${@: -1}"\n' > "$z/bin/ota_from_target_files"
+    printf '#!/bin/bash\nif unzip -Z1 "${@: -2:1}" | grep -q BOOTABLE_IMAGES/recovery; then cp %s/old.zip "${@: -1}"; else cp %s/new.zip "${@: -1}"; fi\n' "$FAKE" "$FAKE" > "$z/bin/sign_target_files_apks"; chmod +x "$z/bin/"*
+    mkdir -p "$z/BOOTABLE_IMAGES"; echo old > "$z/BOOTABLE_IMAGES/recovery.img"; (cd "$z" && zip -qr "$FAKE/tools.zip" bin && zip -qr "$FAKE/tf.zip" META BOOTABLE_IMAGES); sed -i "s/^OTATOOLS_SHA256=.*/OTATOOLS_SHA256=$(sha256sum "$FAKE/tools.zip" | cut -c-64)/" "$C/config.sh"
+    python3 - "$FAKE" <<'P'
+import io, struct, subprocess, sys, zipfile
+d = sys.argv[1] + '/'
+def certs(*names):
+    b = io.BytesIO(); z = zipfile.ZipFile(b, 'w'); [z.write(d + n, n.split('/')[-1]) for n in names]; z.close(); return b.getvalue()
+def recovery(c):
+    name = b'system/etc/security/otacerts.zip\0'; pad = lambda b: b + bytes(-len(b) % 4)
+    cpio = pad(b'070701' + b''.join(b'%08X' % n for n in [1, 33188, 0, 0, 1, 0, len(c), 0, 0, 0, 0, len(name), 0]) + name) + pad(c)
+    r = subprocess.run(['lz4', '-lc'], input=cpio, capture_output=True, check=True).stdout
+    return (b'ANDROID!' + struct.pack('<8I', 1, 0, len(r), 0, 0, 0, 0, 2048)).ljust(2048, b'\0') + b'k'.ljust(2048, b'\0') + r
+ours = certs('keys/releasekey.x509.pem', 'spare.x509.pem', 'lineage.x509.pem')
+for out, inside in (('new', ours), ('old', certs('lineage.x509.pem', 'testkey.x509.pem'))):
+    with zipfile.ZipFile(d + out + '.zip', 'w') as z:
+        for f in ('SYSTEM/etc/security/otacerts.zip', 'RECOVERY/RAMDISK/system/etc/security/otacerts.zip'): z.writestr(f, ours)
+        for f in ('IMAGES/recovery.img', 'VENDOR/etc/recovery.img'): z.writestr(f, recovery(inside))
+P
+}
+t_recovery() { key_world; sign; }
+brake "the recovery is built anew with our key" t_recovery sign.sh '/^cp "\$TF" "\$W\/tf.zip"/s/; zip .*//'
+t_foreign() { key_world; cp "$FAKE/old.zip" "$FAKE/new.zip"; ! sign; }
+brake "a recovery that trusts Android's public test key, or not ours, is never signed off" t_foreign sign.sh '/trusts the wrong keys/d'
+
 echo "== the home PC (stand-ins for hcloud, the notice and GitHub's answer; the environment is that of cron)"
 home() {  # $1: age of GitHub's last look in hours, or "none"; the rest: more of the environment
     local b=$FAKE/home/bin; mkdir -p "$b"; cp "$C/test/fake/hcloud" "$b/"; printf '#!/bin/bash\necho "$DBUS_SESSION_BUS_ADDRESS $*" >> %s/notices\n' "$FAKE" > "$b/notify-send"
