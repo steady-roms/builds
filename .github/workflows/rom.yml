@@ -2,7 +2,7 @@
 # check (free) -> build (the only part that costs money) -> delete the server. Then finish.yml signs, compares and publishes.
 name: ROM
 on:
-  schedule: [{cron: "17 */3 * * *"}]
+  schedule: [{cron: "23 */3 * * *"}]
   workflow_dispatch:
     inputs:
       force: {type: boolean, default: false, description: "Build even if this official build was built or tried twice. The monthly limit stays"}

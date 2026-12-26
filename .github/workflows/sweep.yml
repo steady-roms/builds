@@ -1,7 +1,7 @@
 # The second brake: every hour, delete any build server that is older than it can need. Red (GitHub sends a mail) if there was one.
 name: Sweep
 on:
-  schedule: [{cron: "41 * * * *"}]
+  schedule: [{cron: "43 * * * *"}]
   workflow_dispatch:
 permissions: {actions: read, contents: read}
 jobs:
