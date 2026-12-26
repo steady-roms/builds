@@ -12,3 +12,5 @@ frameworks_opt_telephony/0003-imsphone-Redial-on-CS-after-onCallInitiating.patch
 packages_apps_Updater/0001-Updater-Keep-the-service-started-while-downloading.patch d1d475af4cc68ad5 applies
 packages_apps_Updater/0002-Updater-Announce-the-first-new-build-after-an-update.patch 8ffbefe2503b05e5 applies
 packages_apps_Updater/0003-Updater-Make-a-sound-for-new-updates.patch a5680f4b67d52285 applies
+device/samsung/universal9830-common at 4d69724f7a54
+frameworks/opt/telephony at 3e3411c08a55

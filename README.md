@@ -44,7 +44,13 @@ The result now waits in a draft release, and `finish.yml` starts. It costs nothi
 
 A build without the cache works too, it only takes longer.
 
-**State (26 December 2026):** `x1s-24.0-20261225-r1` is the first build that went the whole way through GitHub. It is installed on one SM-G981B. The phone's own Updater found it, and our recovery installed it over an earlier build of ours in under two minutes. The download stopped twice on the way; "Resume" continued it. After three restarts our script passed 38 checks, none failed, one could not be read (whether the recovery was renewed; the phone's log showed that afterwards). Started over USB, nobody listened or looked at the pictures: one outgoing call each over LTE and Wi-Fi, a photo with each lens, a video. Not tried with this build: an incoming call, texts, the fingerprint reader, installing by the steps above, going back. Emergency calls were never tested. We cannot say whether they work. One phone and one day say little about daily use.
+**State (26 December 2026):** `x1s-24.0-20261225-r2` is on one SM-G981B, installed with `adb sideload` as an update over r1, without erasing anything. `AUTO_RELEASE` is `yes` since then. Our script passed 38 checks after three restarts, none failed, one could not be read (whether the recovery was renewed). What was tried with this build:
+
+- **Calls**, to a free number: one each over 2G, LTE and Wi-Fi. A call whose set-up over LTE was made to fail was repeated once over 2G and connected; on r1 the same test ended without a repeat. Hanging up during the repeat ends the call for good. Nobody listened.
+- **Updater:** the first ROM after an update is announced once, with a sound. A download went on for three minutes with the screen off, and after a pause of more than a minute "Resume" in the notification continued it. The download was not finished, and no update was installed through the menu with this build; with an earlier build of ours that worked.
+- **Official warnings (Cell Broadcast):** the fix is active on the phone. The file from this ROM passed 17 made-up warnings correctly in an emulator on a PC. No real warning was received.
+
+Not tried with this build: an incoming call, texts, the fingerprint reader, installing by the steps above, going back. Emergency calls were never tested. We cannot say whether they work. One phone and one day say little about daily use.
 
 ## What limits the cost
 

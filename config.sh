@@ -12,7 +12,7 @@ SERVER_TYPE=${SERVER_TYPE:-cpx62}   # 16 vCPU, 32 GB RAM, 640 GB disk
 SERVER_PLACES="hel1 nbg1 fsn1"   # cheapest first
 PRICE_EUR=${PRICE_EUR:-0.232}   # EUR for one started hour in hel1 with VAT; nbg1 and fsn1 cost 0.273. hcloud may show US dollars (0.248)
 FAST_SWITCHES=yes           # compressed memory, faster settings for the build tools, the linker's cache. No difference in the ROM. Numbers in README
-AUTO_RELEASE=no             # yes: a ROM in which only LineageOS's own changes are new goes out by itself. Only after expected.txt was made from a ROM tested on a phone
+AUTO_RELEASE=yes            # yes: a ROM in which only LineageOS's own changes are new goes out by itself. Only after expected.txt was made from a ROM tested on a phone
 WAIT_DAYS=3                 # so long it stays a test release first. Until then a person can withdraw it, or LineageOS can take its build back
 # If LineageOS changed one of these since the last good ROM, a person tests calls first: our patches for calls and warnings are in them
 WATCH=device/samsung/universal9830-common,frameworks/opt/telephony
