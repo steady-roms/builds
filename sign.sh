@@ -25,7 +25,9 @@ if unshare -rn true 2> /dev/null; then offline() { unshare -rn "$@"; }
 else offline() { sudo unshare -n sudo -u "$(id -un)" env "PATH=$PATH" "TMPDIR=$TMPDIR" "$@"; }; fi
 if offline bash -c ': > /dev/tcp/1.1.1.1/443' 2> /dev/null; then echo "the network is still on: not signing" >&2; exit 1; fi
 
-offline sign_target_files_apks -p "$W/t" "${args[@]}" "$TF" "$W/signed.zip" > "$OUT/sign.log" 2>&1 || { tail -30 "$OUT/sign.log" >&2; exit 1; }
+# The signing tool would keep this finished image, which still trusts Android's public test key and not ours. Without it, the tool builds a new one.
+cp "$TF" "$W/tf.zip"; zip -qd "$W/tf.zip" BOOTABLE_IMAGES/recovery.img
+offline sign_target_files_apks -p "$W/t" "${args[@]}" "$W/tf.zip" "$W/signed.zip" > "$OUT/sign.log" 2>&1 || { tail -30 "$OUT/sign.log" >&2; exit 1; }
 offline ota_from_target_files -p "$W/t" -k "$K/releasekey" --block "$W/signed.zip" "$OUT/$NAME" >> "$OUT/sign.log" 2>&1 || { tail -30 "$OUT/sign.log" >&2; exit 1; }
 
 # Is it really ours?
@@ -36,6 +38,13 @@ for f in SYSTEM/etc/security/otacerts.zip $(unzip -Z1 "$W/signed.zip" | grep '^R
     for c in "$K/releasekey.x509.pem" $([ -f vendor/extra/spare.x509.pem ] && echo vendor/extra/spare.x509.pem); do
         grep -qF "$(sed -n 2p "$c")" "$W/certs" || { echo "$f does not trust $(basename "$c")" >&2; exit 1; }
     done
+done
+# The same for the recovery that really goes to the phone; it is in the ROM twice. Without our key it would refuse every update.
+fingerprints() { for c in "$@"; do openssl x509 -in "$c" -outform DER | sha256sum | cut -d' ' -f1; done; echo 518325ef7f96c0d1194c2e856b040d636166ffb846717d72fa87f4fae5be7bbb; }     # the last one: LineageOS, the way back
+fingerprints "$K/releasekey.x509.pem" $([ -f vendor/extra/spare.x509.pem ] && echo vendor/extra/spare.x509.pem) | sort > "$W/want"
+for f in IMAGES/recovery.img VENDOR/etc/recovery.img; do
+    unzip -p "$W/signed.zip" "$f" > "$W/recovery.img"; python3 -I "$HERE/recovery_keys.py" "$W/recovery.img" "$W/t/bin/lz4" > "$W/has"
+    cut -d' ' -f1 "$W/has" | sort -u | cmp -s - "$W/want" || { echo "$f trusts the wrong keys:" >&2; cat "$W/has" >&2; exit 1; }
 done
 for i in boot dtbo recovery vbmeta super_empty; do unzip -p "$W/signed.zip" "IMAGES/$i.img" > "$OUT/$i.img" || rm "$OUT/$i.img"; done
 rm -rf "$W"; cd "$OUT"; sha256sum "$NAME" ./*.img | sed 's# \./# #' > SHA256SUMS; cat SHA256SUMS
