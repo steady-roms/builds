@@ -11,8 +11,8 @@ now=$(date +%s) S=0123456789ab D=20261218 TAG1=x1s-24.0-20261218-r1
 say() { count=$((count + 1)); if [ "$1" = 0 ]; then echo "ok    $2"; else echo "FAIL  $2"; bad=$((bad + 1)); fi; }
 
 n=0
-fresh() {  # a new copy of this folder in $C, and an empty world for the stand-ins in $FAKE
-    local w; w=$(mktemp -d -p "$T"); export C=$w/c FAKE=$w/f RUNNER_TEMP=$w/r; mkdir -p "$FAKE/root" "$RUNNER_TEMP/job/patches"; cp -r "$HERE" "$C"; touch "$FAKE"/{servers,ever,behave}
+fresh() {  # a new copy of this folder in $C, without its link to GitHub and with an empty update list, and an empty world for the stand-ins in $FAKE
+    local w; w=$(mktemp -d -p "$T"); export C=$w/c FAKE=$w/f RUNNER_TEMP=$w/r; mkdir -p "$FAKE/root" "$RUNNER_TEMP/job/patches"; cp -r "$HERE" "$C"; rm -rf "${C:?}/.git" "$C/docs/last-good"; echo "[]" > "$C/docs/x1s.json"; touch "$FAKE"/{servers,ever,behave}
     printf 'starting|active\nRUNNING build|active\nOK|inactive\n' > "$FAKE/states"; sed -i 's/^MAX_WAIT_MIN=.*/MAX_WAIT_MIN=8/' "$C/config.sh"
     export BUILD_LIST=file://$FAKE/list.json UPDATES_URL=file://$C/docs/x1s.json; list 1797577828/24.0
     [ -z "${CUT:-}" ] || cut_out; export PATH=$C/test/fake:${PATH##*test/fake:}; }
@@ -215,7 +215,8 @@ stage() {  # a signed ROM in the draft TAG, made at TIME, with our part ID -> it
     s=$(mktemp -d -p "$T"); rom_zip "$s/lineage-24.0-$1-UNOFFICIAL-x1s.zip" "$2"; (cd "$C" && python3 updates.py entry "$s"/*.zip "https://github.com/$REPO/releases/download/$1/lineage-24.0-$1-UNOFFICIAL-x1s.zip" > "$s/update.json")
     (cd "$s" && sha256sum ./*.zip | sed 's#\./##' > SHA256SUMS); echo "{\"ours_id\": \"$3\", \"build\": \"$1\", \"patch_level\": \"2026-12-01\", \"patches\": {\"a/b.patch\": \"applies\"}}" > "$s/plan.json"
     head -c 700000 /dev/urandom > "$T/big"; PIECE=100K rel put "$1" "$T/big" && rel add "$1" "$s"/*; }
-with_git() { fresh; origin=$FAKE/origin.git; git init -q --bare "$origin"; git -C "$C" init -q; git -C "$C" remote add origin "$origin"; git -C "$C" config push.autoSetupRemote true; }
+with_git() { fresh; origin=$FAKE/origin.git; git init -q --bare "$origin"; git -C "$C" init -q; git -C "$C" remote add origin "$origin"; git -C "$C" config push.autoSetupRemote true
+    [ "$(git -C "$C" remote get-url --push origin)" = "$origin" ] || { echo "FAIL  a test would push to a real repository"; kill $$; exit 1; }; }
 listed() { jq -r '[.[].files[0].filename | split("-")[2]] | join(" ")' "$C/docs/x1s.json"; }
 with_git; g=$(mktemp -d -p "$T"); { stage r1 1000 A && rel get r1 big "$g" && cmp "$T/big" "$g/big"; } > "$T/log" 2>&1; say $? "a large file goes through a draft in pieces and comes back the same"
 ( fresh; echo 'release create' > "$FAKE/gh-once"; stage r1 1000 A && [ ! -e "$FAKE/gh-once" ] && jq -e '.releases[0].assets | length > 5' "$FAKE/gh/db.json" ) > "$T/log" 2>&1; say $? "GitHub refuses the draft once: tried again, the paid ROM is not lost"
